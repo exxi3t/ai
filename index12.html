@@ -1,0 +1,5926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Interactive Video Player</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <style>
+    :root {
+      --primary-color: #f1c40f;
+      --secondary-color: #3498db;
+      --danger-color: #e74c3c;
+      --success-color: #2ecc71;
+      --dark-bg: #111;
+      --darker-bg: #000;
+      --text-color: #fff;
+      --text-secondary: #bbb;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      margin: 0;
+      background: var(--darker-bg);
+      color: var(--text-color);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      direction: rtl;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #videoContainer {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      background: var(--darker-bg);
+      overflow: hidden;
+    }
+
+    #video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* Video controls */
+    #controlsContainer {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 10px;
+      background: linear-gradient(transparent, rgba(0,0,0,0.7));
+      transition: all 0.3s ease;
+      opacity: 1;
+      z-index: 10;
+    }
+
+    #controlsContainer.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #progressContainer {
+      width: 100%;
+      height: 5px;
+      background: rgba(255,255,255,0.2);
+      margin-bottom: 10px;
+      cursor: pointer;
+      border-radius: 3px;
+      direction: ltr;
+    }
+
+    #progressBar {
+      height: 100%;
+      background: var(--primary-color);
+      width: 0%;
+      border-radius: 3px;
+      position: relative;
+    }
+
+    #progressBar::after {
+      content: '';
+      position: absolute;
+      right: -5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 10px;
+      height: 10px;
+      background: var(--primary-color);
+      border-radius: 50%;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    #progressContainer:hover #progressBar::after {
+      opacity: 1;
+    }
+
+    #timeDisplay {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    #mainControls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    #leftControls, #rightControls {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .control-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-color);
+      cursor: pointer;
+      font-size: 1.2rem;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      transition: all 0.2s;
+    }
+
+    .control-btn:hover {
+      background: rgba(255,255,255,0.1);
+      transform: scale(1.1);
+    }
+
+    .control-btn:active {
+      transform: scale(0.95);
+    }
+
+    #volumeContainer {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    #volumeSlider {
+      width: 80px;
+      height: 4px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 2px;
+      appearance: none;
+      outline: none;
+      opacity: 0;
+      transition: all 0.3s;
+    }
+
+    #volumeContainer:hover #volumeSlider {
+      opacity: 1;
+    }
+
+    #volumeSlider::-webkit-slider-thumb {
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      background: var(--primary-color);
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    /* Subtitles */
+    #overlaySubtitle {
+      position: absolute;
+      bottom: 15%;
+      width: 100%;
+      text-align: center;
+      font-size: 1.8rem;
+      color: var(--text-color);
+      text-shadow: 2px 2px 8px rgba(0,0,0,0.8);
+      pointer-events: none;
+      padding: 0 20px;
+      box-sizing: border-box;
+      transition: all 0.3s;
+      z-index: 5;
+    }
+
+    .persian-subtitle {
+      color: var(--primary-color);
+      font-size: 1.5rem;
+      margin-top: 10px;
+      display: block;
+      transition: all 0.3s;
+    }
+
+    .word {
+      cursor: pointer;
+      padding: 3px 6px;
+      pointer-events: auto;
+      transition: all 0.2s;
+      border-radius: 4px;
+    }
+
+    .word:hover {
+      background: var(--primary-color);
+      color: #000;
+      transform: translateY(-2px);
+    }
+
+    /* Toolbar */
+    #toolbar {
+      position: absolute;
+      bottom: 60px;
+      right: 20px;
+      display: flex;
+      gap: 10px;
+      z-index: 10;
+      transition: all 0.3s;
+    }
+
+    .fullscreen #toolbar {
+      opacity: 1;
+    }
+
+    .fullscreen #toolbar.hidden {
+      opacity: 0;
+    }
+
+    .tool-btn {
+      background: rgba(0,0,0,0.7);
+      border: 1px solid #555;
+      color: white;
+      padding: 10px 15px;
+      border-radius: 30px;
+      cursor: pointer;
+      font-size: 1rem;
+      backdrop-filter: blur(5px);
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .tool-btn:hover {
+      background: rgba(255,255,255,0.2);
+      transform: scale(1.05);
+    }
+
+    .tool-btn i {
+      font-size: 1.2rem;
+    }
+
+    /* Settings panel */
+    #settingsPanel {
+      position: absolute;
+      bottom: 100px;
+      right: 20px;
+      background: rgba(20, 20, 30, 0.95);
+      padding: 15px;
+      border-radius: 15px;
+      color: white;
+      display: none;
+      z-index: 1000;
+      box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+      border: 1px solid #444;
+      backdrop-filter: blur(10px);
+      width: 250px;
+    }
+
+    .settings-row {
+      margin-bottom: 15px;
+    }
+
+    .settings-row label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 0.9rem;
+    }
+
+    .settings-row input[type="range"] {
+      width: 100%;
+      height: 4px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 2px;
+      appearance: none;
+      outline: none;
+    }
+
+    .settings-row input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      background: var(--primary-color);
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .settings-row input[type="color"] {
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      background: transparent;
+    }
+
+    /* Word info card */
+    #wordInfoCard {
+      position: absolute;
+      bottom: 15%;
+      right: 50%;
+      transform: translateX(50%);
+      background: rgba(20, 20, 30, 0.95);
+      padding: 15px;
+      border-radius: 12px;
+      color: white;
+      display: none;
+      max-width: 500px;
+      width: 90%;
+      z-index: 1000;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+      border: 1px solid #444;
+      backdrop-filter: blur(10px);
+      max-height: 60vh;
+      overflow-y: auto;
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateX(50%) scale(0.95); }
+      to { opacity: 1; transform: translateX(50%) scale(1); }
+    }
+
+    .word-title {
+      font-size: 1.6rem;
+      color: var(--primary-color);
+      margin-bottom: 8px;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .pronunciation {
+      color: var(--secondary-color);
+      margin-bottom: 12px;
+      text-align: center;
+      font-style: italic;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    #closeCardBtn {
+      background: var(--danger-color);
+      border: none;
+      padding: 8px 16px;
+      color: white;
+      cursor: pointer;
+      border-radius: 25px;
+      font-weight: bold;
+      transition: all 0.3s;
+    }
+
+    #closeCardBtn:hover {
+      background: #c0392b;
+      transform: scale(1.05);
+    }
+
+    .save-btn {
+      background: var(--success-color);
+      border: none;
+      padding: 8px 16px;
+      color: white;
+      cursor: pointer;
+      border-radius: 25px;
+      font-weight: bold;
+      transition: all 0.3s;
+    }
+
+    .save-btn:hover {
+      background: #27ae60;
+      transform: scale(1.05);
+    }
+
+    .notification {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: var(--success-color);
+      color: white;
+      padding: 10px 20px;
+      border-radius: 5px;
+      z-index: 2000;
+      animation: slideIn 0.3s ease-out;
+    }
+
+    @keyframes slideIn {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    /* Definition card styles */
+    .definition-section {
+      margin-bottom: 15px;
+      border-bottom: 1px solid #444;
+      padding-bottom: 10px;
+    }
+
+    .definition-section h3 {
+      color: var(--primary-color);
+      margin-bottom: 8px;
+      font-size: 1.1rem;
+    }
+
+    .meaning {
+      margin-bottom: 10px;
+      padding: 8px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 6px;
+    }
+
+    .part-of-speech {
+      display: inline-block;
+      background: rgba(241, 196, 15, 0.2);
+      color: var(--primary-color);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      margin-bottom: 6px;
+    }
+
+    .definition {
+      margin-bottom: 6px;
+      line-height: 1.4;
+    }
+
+    .example {
+      font-style: italic;
+      color: #bbb;
+      margin: 6px 0;
+      padding: 6px;
+      background: rgba(0,0,0,0.3);
+      border-radius: 4px;
+      border-right: 2px solid var(--secondary-color);
+    }
+
+    .synonyms, .antonyms {
+      margin-top: 6px;
+      font-size: 0.85rem;
+    }
+
+    .synonyms strong, .antonyms strong {
+      color: var(--primary-color);
+    }
+
+    .tab-container {
+      display: flex;
+      border-bottom: 1px solid #444;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .tab {
+      padding: 6px 12px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.3s;
+      margin: 0 4px;
+      font-size: 0.9rem;
+    }
+
+    .tab.active {
+      border-bottom: 2px solid var(--primary-color);
+      color: var(--primary-color);
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    .simple-definition {
+      text-align: center;
+      font-size: 1.1rem;
+      margin: 10px 0;
+      padding: 10px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 6px;
+    }
+
+    .more-info-btn {
+      background: #2980b9;
+      border: none;
+      padding: 8px 12px;
+      color: white;
+      cursor: pointer;
+      border-radius: 25px;
+      font-weight: bold;
+      font-size: 0.9rem;
+      display: block;
+      margin: 10px auto;
+      transition: all 0.3s;
+    }
+
+    .more-info-btn:hover {
+      background: #1f6391;
+      transform: scale(1.05);
+    }
+
+    .pronunciation-btn {
+      background: transparent;
+      border: none;
+      color: var(--secondary-color);
+      cursor: pointer;
+      font-size: 1rem;
+      transition: all 0.2s;
+    }
+
+    .pronunciation-btn:hover {
+      color: var(--primary-color);
+      transform: scale(1.1);
+    }
+
+    .word-info-header {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+    }
+
+    /* Responsive styles */
+    @media (max-width: 768px) {
+      #overlaySubtitle {
+        font-size: 1.4rem;
+        bottom: 20%;
+      }
+      
+      .persian-subtitle {
+        font-size: 1.2rem;
+      }
+      
+      #wordInfoCard {
+        width: 90%;
+        padding: 12px;
+        bottom: 10%;
+        max-height: 70vh;
+      }
+      
+      #toolbar {
+        bottom: 80px;
+        right: 10px;
+        flex-direction: column;
+      }
+      
+      .tool-btn {
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        justify-content: center;
+      }
+      
+      .tool-btn span {
+        display: none;
+      }
+      
+      #settingsPanel {
+        bottom: 140px;
+        right: 10px;
+        width: 220px;
+      }
+      
+      .control-btn {
+        font-size: 1rem;
+        width: 32px;
+        height: 32px;
+      }
+      
+      #volumeSlider {
+        width: 60px;
+      }
+      
+      .definition-section h3 {
+        font-size: 1rem;
+      }
+      
+      .simple-definition {
+        font-size: 1rem;
+      }
+
+      .tab {
+        padding: 5px 8px;
+        font-size: 0.85rem;
+        margin: 0 2px;
+      }
+
+      .word-title {
+        font-size: 1.4rem;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .pronunciation {
+        font-size: 0.9rem;
+      }
+
+      .more-info-btn {
+        padding: 6px 10px;
+        font-size: 0.85rem;
+      }
+    }
+
+    /* Animation for double click seek */
+    @keyframes seekAnimation {
+      0% { opacity: 0; transform: scale(0.5); }
+      50% { opacity: 1; transform: scale(1.2); }
+      100% { opacity: 0; transform: scale(1.5); }
+    }
+
+    .seek-indicator {
+      position: absolute;
+      color: white;
+      font-size: 2rem;
+      pointer-events: none;
+      animation: seekAnimation 0.8s ease-out;
+      z-index: 20;
+    }
+
+    /* Loading spinner */
+    .spinner {
+      width: 30px;
+      height: 30px;
+      border: 3px solid rgba(255,255,255,0.1);
+      border-radius: 50%;
+      border-top-color: var(--primary-color);
+      animation: spin 0.8s ease-in-out infinite;
+      margin: 15px auto;
+      display: block;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Scrollbar styling */
+    #wordInfoCard::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    #wordInfoCard::-webkit-scrollbar-track {
+      background: rgba(0,0,0,0.2);
+      border-radius: 4px;
+    }
+
+    #wordInfoCard::-webkit-scrollbar-thumb {
+      background: var(--primary-color);
+      border-radius: 4px;
+    }
+
+    #wordInfoCard::-webkit-scrollbar-thumb:hover {
+      background: #f39c12;
+    }
+  </style>
+</head>
+<body>
+  <div id="videoContainer">
+    <video id="video" autoplay muted>
+      <source src="../Squid.Game.S03E02.720p.WEB.DL.mp4" type="video/mp4" />
+      Your browser does not support HTML5 video.
+    </video>
+    
+    <div id="overlaySubtitle"></div>
+    
+    <!-- Video controls -->
+    <div id="controlsContainer">
+      <div id="progressContainer">
+        <div id="progressBar"></div>
+      </div>
+      <div id="timeDisplay">
+        <span id="currentTime">00:00</span>
+        <span id="duration">00:00</span>
+      </div>
+      <div id="mainControls">
+        <div id="leftControls">
+          <button id="playPauseBtn" class="control-btn" title="Play/Pause">
+            <i class="fas fa-pause"></i>
+          </button>
+          <button id="skipBackBtn" class="control-btn" title="Skip back 10s">
+            <i class="fas fa-backward"></i>
+          </button>
+          <button id="skipForwardBtn" class="control-btn" title="Skip forward 10s">
+            <i class="fas fa-forward"></i>
+          </button>
+          <div id="volumeContainer">
+            <button id="volumeBtn" class="control-btn" title="Volume">
+              <i class="fas fa-volume-up"></i>
+            </button>
+            <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="1">
+          </div>
+        </div>
+        <div id="rightControls">
+          <button id="settingsBtn" class="control-btn" title="Settings">
+            <i class="fas fa-cog"></i>
+          </button>
+          <button id="toggleEnBtn" class="control-btn" title="Toggle English">
+            <i class="fas fa-language"></i>
+          </button>
+          <button id="toggleFaBtn" class="control-btn" title="Toggle Persian">
+            <i class="fas fa-font"></i>
+          </button>
+          <button id="fullscreenBtn" class="control-btn" title="Fullscreen">
+            <i class="fas fa-expand"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Settings panel -->
+    <div id="settingsPanel">
+      <div class="settings-row">
+        <label for="enSize">سایز متن انگلیسی:</label>
+        <input type="range" id="enSize" min="0.8" max="3" step="0.1" value="1.8">
+      </div>
+      <div class="settings-row">
+        <label for="enColor">رنگ متن انگلیسی:</label>
+        <input type="color" id="enColor" value="#ffffff">
+      </div>
+      <div class="settings-row">
+        <label for="faSize">سایز متن فارسی:</label>
+        <input type="range" id="faSize" min="0.8" max="3" step="0.1" value="1.5">
+      </div>
+      <div class="settings-row">
+        <label for="faColor">رنگ متن فارسی:</label>
+        <input type="color" id="faColor" value="#f1c40f">
+      </div>
+      <div class="settings-row">
+        <label for="opacity">شفافیت متن:</label>
+        <input type="range" id="opacity" min="0.1" max="1" step="0.1" value="1">
+      </div>
+      <button id="closeSettingsBtn" class="save-btn" style="float: none; display: block; margin: 15px auto 0;">بستن تنظیمات</button>
+    </div>
+    
+    <!-- Word info card -->
+    <div id="wordInfoCard">
+      <div class="word-info-header">
+        <div class="word-title" id="wordTitle">
+          <span id="wordText"></span>
+          <button id="pronunciationBtn" class="pronunciation-btn" title="تلفظ">
+            <i class="fas fa-volume-up"></i>
+          </button>
+        </div>
+      </div>
+      <div id="wordPronunciation" class="pronunciation">
+        <span id="pronunciationText"></span>
+        <button id="pronunciationBtn2" class="pronunciation-btn" title="تلفظ">
+          <i class="fas fa-volume-up"></i>
+        </button>
+      </div>
+      
+      <div id="simpleDefinition" class="simple-definition"></div>
+      <div id="loadingSpinner" class="spinner" style="display: none;"></div>
+      <button id="moreInfoBtn" class="more-info-btn">اطلاعات بیشتر</button>
+      
+      <div id="detailedInfo" style="display: none;">
+        <div class="tab-container">
+          <div class="tab active" data-tab="fa-def">تعریف فارسی</div>
+          <div class="tab" data-tab="en-def">تعریف انگلیسی</div>
+          <div class="tab" data-tab="synonyms">هم معنی‌ها</div>
+          <div class="tab" data-tab="antonyms">مخالف‌ها</div>
+          <div class="tab" data-tab="examples">مثال‌ها</div>
+        </div>
+        
+        <div id="fa-def" class="tab-content active"></div>
+        <div id="en-def" class="tab-content"></div>
+        <div id="synonyms" class="tab-content"></div>
+        <div id="antonyms" class="tab-content"></div>
+        <div id="examples" class="tab-content"></div>
+        
+        <div style="display: flex; justify-content: space-between; margin-top: 15px;">
+          <button id="saveWordBtn" class="save-btn">ذخیره این کلمه</button>
+          <button id="closeCardBtn">بستن</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // DOM Elements
+    const video = document.getElementById("video");
+    const overlaySubtitle = document.getElementById("overlaySubtitle");
+    const videoContainer = document.getElementById("videoContainer");
+    const controlsContainer = document.getElementById("controlsContainer");
+    const progressBar = document.getElementById("progressBar");
+    const progressContainer = document.getElementById("progressContainer");
+    const currentTimeDisplay = document.getElementById("currentTime");
+    const durationDisplay = document.getElementById("duration");
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const skipBackBtn = document.getElementById("skipBackBtn");
+    const skipForwardBtn = document.getElementById("skipForwardBtn");
+    const volumeBtn = document.getElementById("volumeBtn");
+    const volumeSlider = document.getElementById("volumeSlider");
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const toggleEnBtn = document.getElementById("toggleEnBtn");
+    const toggleFaBtn = document.getElementById("toggleFaBtn");
+    const settingsBtn = document.getElementById("settingsBtn");
+    const settingsPanel = document.getElementById("settingsPanel");
+    const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+    const wordInfoCard = document.getElementById("wordInfoCard");
+    const wordText = document.getElementById("wordText");
+    const pronunciationText = document.getElementById("pronunciationText");
+    const pronunciationBtn = document.getElementById("pronunciationBtn");
+    const pronunciationBtn2 = document.getElementById("pronunciationBtn2");
+    const simpleDefinition = document.getElementById("simpleDefinition");
+    const loadingSpinner = document.getElementById("loadingSpinner");
+    const moreInfoBtn = document.getElementById("moreInfoBtn");
+    const detailedInfo = document.getElementById("detailedInfo");
+    const faDefTab = document.getElementById("fa-def");
+    const enDefTab = document.getElementById("en-def");
+    const synonymsTab = document.getElementById("synonyms");
+    const antonymsTab = document.getElementById("antonyms");
+    const examplesTab = document.getElementById("examples");
+    const closeCardBtn = document.getElementById("closeCardBtn");
+    const saveWordBtn = document.getElementById("saveWordBtn");
+    const enSize = document.getElementById("enSize");
+    const enColor = document.getElementById("enColor");
+    const faSize = document.getElementById("faSize");
+    const faColor = document.getElementById("faColor");
+    const opacity = document.getElementById("opacity");
+    const tabs = document.querySelectorAll(".tab");
+
+    // State variables
+    let showEnglish = true;
+    let showPersian = true;
+    let isPlaying = true;
+    let mouseInactiveTimeout;
+    let clickCount = 0;
+    let clickTimer = null;
+    let currentWordData = null;
+    let isFullscreen = false;
+    const mouseInactiveDelay = 2000;
+    const doubleClickThreshold = 300; // Threshold for double-click detection (ms)
+
+    // Sample subtitles
+ // Sample subtitles
+   const subtitles = [
+  {
+    start: 19, 
+    end: 20, 
+    text: "Can you hear me?",
+    textFa: "صدام رو می‌شنوی؟"
+  },
+  {
+    start: 20, 
+    end: 23, 
+    text: "-Good, he's awake. -[dark music]",
+    textFa: "خوبه، بیداره"
+  },
+  {
+    start: 24, 
+    end: 25, 
+    text: "What are you doing?",
+    textFa: "چیکار داری می‌کنی؟"
+  },
+  {
+    start: 27, 
+    end: 28, 
+    text: "You promised.",
+    textFa: "قول دادی"
+  },
+  {
+    start: 29, 
+    end: 30, 
+    text: "You promised to let me live--",
+    textFa: ",,,قول دادی بذاری زنده بمو"
+  },
+  {
+    start: 34, 
+    end: 35, 
+    text: "[exhales]",
+    textFa: ""
+  },
+  {
+    start: 43, 
+    end: 44, 
+    text: "[Na-yeon's father groans]",
+    textFa: ""
+  },
+  {
+    start: 46, 
+    end: 48, 
+    text: "[Na-yeon's father breathes heavily]",
+    textFa: ""
+  },
+  {
+    start: 51, 
+    end: 53, 
+    text: "[No-eul] I'm trying to save your life.",
+    textFa: "می‌خوام جونت رو نجات بدم"
+  },
+  {
+    start: 56, 
+    end: 58, 
+    text: "[music intensifies]",
+    textFa: ""
+  },
+  {
+    start: 70, 
+    end: 73, 
+    text: "SQUID GAME 3",
+    textFa: "(اسکویید گیم فصل سوم)"
+  },
+  {
+    start: 76, 
+    end: 80, 
+    text: "EPISODE 2 THE STARRY NIGHT",
+    textFa: "(قسمت دوم: شب پر ستاره)"
+  },
+  {
+    start: 81, 
+    end: 83, 
+    text: "[tense music]",
+    textFa: ""
+  },
+  {
+    start: 85, 
+    end: 87, 
+    text: "{\an8}[Yeong-sam] Damn.",
+    textFa: "لعنت"
+  },
+  {
+    start: 102, 
+    end: 104, 
+    text: "{\an8}[child's voice on PA] Ready or not,",
+    textFa: "آماده باشی یا نباشی"
+  },
+  {
+    start: 105, 
+    end: 106, 
+    text: "{\an8}here I come!",
+    textFa: "!دارم میام بگیرمت"
+  },
+  {
+    start: 121, 
+    end: 122, 
+    text: "What are you doing?",
+    textFa: "چیکار داری می‌کنی؟"
+  },
+  {
+    start: 129, 
+    end: 130, 
+    text: "Mmm.",
+    textFa: ",,,این"
+  },
+  {
+    start: 130, 
+    end: 133, 
+    text: "It's…",
+    textFa: "یه چیز کوچولوئه که اعتماد به نفس و قدرتم رو می‌بره بالا"
+  },
+  {
+    start: 131, 
+    end: 136, 
+    text: "just a little something to boost my confidence and strength.",
+    textFa: ""
+  },
+  {
+    start: 136, 
+    end: 139, 
+    text: "Thanos, that fucking asshole.",
+    textFa: "تانوس، شاسگول لاشی"
+  },
+  {
+    start: 139, 
+    end: 141, 
+    text: "After all those free drinks I got him at the club,",
+    textFa: "بعد از اون همه نوشیدنی مفتی که توی کلاب بهش دادم"
+  },
+  {
+    start: 141, 
+    end: 144, 
+    text: "that bastard treated me like a fucking idiot.",
+    textFa: "مثل یه احمق باهام رفتار کرد"
+  },
+  {
+    start: 144, 
+    end: 147, 
+    text: "He kept calling me \"Nam-su,\" for fuck's sake.",
+    textFa: "همه‌اش بهم می‌گه \"نام سو\"، گوساله پخمه"
+  },
+  {
+    start: 147, 
+    end: 149, 
+    text: "\"Hey, Nam-su.\" \"It's Nam-gyu.\"",
+    textFa: "\"هی نام سو\" \"من نام گیوئم\""
+  },
+  {
+    start: 149, 
+    end: 150, 
+    text: "\"Nam-su.\" \"I said it's Nam-gyu.\"",
+    textFa: "\"نام سو\" \"گفتم نام گیوئم\""
+  },
+  {
+    start: 150, 
+    end: 153, 
+    text: "\"Nam-gyu.\"",
+    textFa: "\"نام گیو\""
+  },
+  {
+    start: 153, 
+    end: 156, 
+    text: "I told that motherfucker so many times, his ears must have bled.",
+    textFa: "انقدر به اون مادرخراب گفتم که دیگه باید از گوش‌هاش خون بیاد"
+  },
+  {
+    start: 157, 
+    end: 158, 
+    text: "[scoffs] Fucking asshole.",
+    textFa: "اسکل خر"
+  },
+  {
+    start: 162, 
+    end: 163, 
+    text: "The Amazing Myung-gi.",
+    textFa: "میونگ گی شاهکار"
+  },
+  {
+    start: 164, 
+    end: 166, 
+    text: "You want one?",
+    textFa: "یکی می‌خوای؟"
+  },
+  {
+    start: 166, 
+    end: 167, 
+    text: "No.",
+    textFa: "نه"
+  },
+  {
+    start: 167, 
+    end: 169, 
+    text: "I'm being generous because you bumped off Thanos.",
+    textFa: "چون تانوس رو پیچوندی دارم بهت لطف می‌کنم"
+  },
+  {
+    start: 170, 
+    end: 171, 
+    text: "I said no.",
+    textFa: "گفتم که نمی‌خوام"
+  },
+  {
+    start: 173, 
+    end: 175, 
+    text: "Don't beg me for one later.",
+    textFa: "بعدا نیای التماس کنی ها"
+  },
+  {
+    start: 175, 
+    end: 178, 
+    text: "[imitating Thanos in English] Follow me.",
+    textFa: "دنبالم بیا, بزن بریم نصف بشریت رو بکشیم"
+  },
+  {
+    start: 177, 
+    end: 179, 
+    text: "[in normal voice, Korean] Let's go kill half of humanity.",
+    textFa: ""
+  },
+  {
+    start: 179, 
+    end: 180, 
+    text: "[screams]",
+    textFa: ""
+  },
+  {
+    start: 180, 
+    end: 183, 
+    text: "[ominous music]",
+    textFa: ""
+  },
+  {
+    start: 202, 
+    end: 203, 
+    text: "[mutters angrily]",
+    textFa: ""
+  },
+  {
+    start: 210, 
+    end: 211, 
+    text: "[mutters angrily]",
+    textFa: ""
+  },
+  {
+    start: 219, 
+    end: 221, 
+    text: "-[music intensifies] -[man gasping]",
+    textFa: ""
+  },
+  {
+    start: 244, 
+    end: 245, 
+    text: "[Gi-hun breathes heavily]",
+    textFa: ""
+  },
+  {
+    start: 249, 
+    end: 250, 
+    text: "[Gi-hun breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 253, 
+    end: 254, 
+    text: "[breathes shakily]",
+    textFa: ""
+  },
+  {
+    start: 257, 
+    end: 260, 
+    text: "[mystical music]",
+    textFa: ""
+  },
+  {
+    start: 272, 
+    end: 275, 
+    text: "Are you sure you can find the way out?",
+    textFa: "مطمئنی می‌تونی راه بیرون رو پیدا کنی؟"
+  },
+  {
+    start: 275, 
+    end: 276, 
+    text: "{\an8}Shush!",
+    textFa: "!هیس"
+  },
+  {
+    start: 278, 
+    end: 280, 
+    text: "{\an8}I don't rely on my eyes to see the way.",
+    textFa: "من برای پیدا کردن راه به چشم‌هام اعتماد نمی‌کنم"
+  },
+  {
+    start: 282, 
+    end: 287, 
+    text: "{\an8}I follow the voices of the souls who died in here.",
+    textFa: "صدای روح‌هایی که اینجا مردن رو دنبال می‌کنم"
+  },
+  {
+    start: 289, 
+    end: 291, 
+    text: "Either follow me quietly,",
+    textFa: "یا ساکت دنبالم بیاین"
+  },
+  {
+    start: 292, 
+    end: 295, 
+    text: "or get lost if you lack faith in me!",
+    textFa: "!یا اگه بهم اعتماد ندارین گم شین برین"
+  },
+  {
+    start: 295, 
+    end: 299, 
+    text: "No, I believe in you! I'll follow you, no matter what!",
+    textFa: "!نه، بهت اعتماد دارم! هرجوری باشه دنبالت میام"
+  },
+  {
+    start: 299, 
+    end: 300, 
+    text: "-Me too. -Me too!",
+    textFa: "منم- !منم-"
+  },
+  {
+    start: 300, 
+    end: 302, 
+    text: "-[shushes] -[woman] Me… Me too.",
+    textFa: "من,,, منم"
+  },
+  {
+    start: 303, 
+    end: 306, 
+    text: "[ghostly music]",
+    textFa: ""
+  },
+  {
+    start: 307, 
+    end: 309, 
+    text: "[mystical music]",
+    textFa: ""
+  },
+  {
+    start: 310, 
+    end: 312, 
+    text: "[breathes shakily]",
+    textFa: ""
+  },
+  {
+    start: 317, 
+    end: 318, 
+    text: "[gasping fearfully]",
+    textFa: ""
+  },
+  {
+    start: 322, 
+    end: 325, 
+    text: "[somber music]",
+    textFa: ""
+  },
+  {
+    start: 337, 
+    end: 338, 
+    text: "[Jeong-dae breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 341, 
+    end: 342, 
+    text: "-[door opens] -[Jeong-dae] You scared me!",
+    textFa: "!وای پشمام"
+  },
+  {
+    start: 345, 
+    end: 346, 
+    text: "[huffs in frustration]",
+    textFa: "آجوشی چرا اونجا وایستادی؟"
+  },
+  {
+    start: 346, 
+    end: 347, 
+    text: "[quietly] Why are you just standing there?",
+    textFa: "کلیدم بهش نمی‌خوره"
+  },
+  {
+    start: 347, 
+    end: 349, 
+    text: "My key doesn't fit.",
+    textFa: "نمی‌خوره؟"
+  },
+  {
+    start: 348, 
+    end: 349, 
+    text: "It doesn't?",
+    textFa: ""
+  },
+  {
+    start: 351, 
+    end: 352, 
+    text: "Move.",
+    textFa: "بکش کنار"
+  },
+  {
+    start: 359, 
+    end: 361, 
+    text: "[breathing shakily]",
+    textFa: ""
+  },
+  {
+    start: 362, 
+    end: 363, 
+    text: "[exhales]",
+    textFa: ""
+  },
+  {
+    start: 365, 
+    end: 367, 
+    text: "-[eerie music] -[breathes shakily]",
+    textFa: ""
+  },
+  {
+    start: 372, 
+    end: 373, 
+    text: "Let's go.",
+    textFa: "بریم"
+  },
+  {
+    start: 389, 
+    end: 390, 
+    text: "May I take a look?",
+    textFa: "می‌شه یه نگاه بندازم؟"
+  },
+  {
+    start: 392, 
+    end: 394, 
+    text: "This is the one. Can I borrow it?",
+    textFa: "اینه, می‌شه قرض بگیرمش؟"
+  },
+  {
+    start: 411, 
+    end: 413, 
+    text: "[door closes]",
+    textFa: "بذارین یه نگاه بندازم"
+  },
+  {
+    start: 412, 
+    end: 413, 
+    text: "Let me take a look.",
+    textFa: ""
+  },
+  {
+    start: 416, 
+    end: 418, 
+    text: "What is it?",
+    textFa: "چی شده؟"
+  },
+  {
+    start: 419, 
+    end: 421, 
+    text: "Each door has a keyhole in a different shape.",
+    textFa: "کلید هر در متفاوته"
+  },
+  {
+    start: 421, 
+    end: 424, 
+    text: "I think there are three. Circle, triangle, and square.",
+    textFa: "فکر کنم سه مدل باشه دایره، مربع و مثلث"
+  },
+  {
+    start: 424, 
+    end: 427, 
+    text: "We each have one of those shapes.",
+    textFa: "هرکدوممون یکی از این شکل‌ها رو داریم"
+  },
+  {
+    start: 428, 
+    end: 429, 
+    text: "Mine is a circle,",
+    textFa: "مال من دایره‌ست"
+  },
+  {
+    start: 429, 
+    end: 431, 
+    text: "Jun-hee's is a triangle, and yours is a square.",
+    textFa: "جون هی مثلثه و شما مربع"
+  },
+  {
+    start: 431, 
+    end: 435, 
+    text: "Don't we make a great team!",
+    textFa: "!عجب تیم کاملی هستیم"
+  },
+  {
+    start: 435, 
+    end: 436, 
+    text: "Absolutely.",
+    textFa: "دقیقا"
+  },
+  {
+    start: 437, 
+    end: 442, 
+    text: "I knew us three made a great team since we went to the bathroom together.",
+    textFa: "از وقتی باهم رفتیم دستشویی می‌دونستم‌ ما سه تا تیم خوبی می‌شیم"
+  },
+  {
+    start: 442, 
+    end: 443, 
+    text: "-Right? -[Jun-hee] Yes.",
+    textFa: "مگه نه؟- بله-"
+  },
+  {
+    start: 444, 
+    end: 446, 
+    text: "[Geum-ja chuckles]",
+    textFa: "خب، کلیدها رو تو باید نگه داری، هیون جو"
+  },
+  {
+    start: 444, 
+    end: 448, 
+    text: "In that case, you should hold on to our keys, Hyun-ju.",
+    textFa: ""
+  },
+  {
+    start: 448, 
+    end: 452, 
+    text: "That way, we'll be able to move more efficiently.",
+    textFa: "اینجوری می‌تونیم سریع‌تر حرکت کنیم"
+  },
+  {
+    start: 452, 
+    end: 453, 
+    text: "Would that be okay?",
+    textFa: "مشکلی نداره؟"
+  },
+  {
+    start: 461, 
+    end: 463, 
+    text: "[ominous music]",
+    textFa: ""
+  },
+  {
+    start: 471, 
+    end: 473, 
+    text: "[running footsteps]",
+    textFa: ""
+  },
+  {
+    start: 474, 
+    end: 477, 
+    text: "-[Dae-ho gasps] -[music intensifies]",
+    textFa: ""
+  },
+  {
+    start: 481, 
+    end: 483, 
+    text: "[Gi-hun breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 486, 
+    end: 487, 
+    text: "[Dae-ho panting]",
+    textFa: ""
+  },
+  {
+    start: 499, 
+    end: 501, 
+    text: "[Dae-ho gasping]",
+    textFa: ""
+  },
+  {
+    start: 507, 
+    end: 509, 
+    text: "Please don't kill me. [breath trembles]",
+    textFa: "لطفا من رو نکش"
+  },
+  {
+    start: 513, 
+    end: 515, 
+    text: "[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 519, 
+    end: 520, 
+    text: "[running footsteps receding]",
+    textFa: ""
+  },
+  {
+    start: 520, 
+    end: 522, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 533, 
+    end: 536, 
+    text: "[woman screaming in the distance]",
+    textFa: ""
+  },
+  {
+    start: 540, 
+    end: 542, 
+    text: "[players screaming]",
+    textFa: ""
+  },
+  {
+    start: 544, 
+    end: 545, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 550, 
+    end: 552, 
+    text: "[woman gasping]",
+    textFa: ""
+  },
+  {
+    start: 552, 
+    end: 553, 
+    text: "[woman screaming]",
+    textFa: ""
+  },
+  {
+    start: 554, 
+    end: 555, 
+    text: "[stabbing]",
+    textFa: "بازیکن ۳۱۰، حذف شد"
+  },
+  {
+    start: 555, 
+    end: 557, 
+    text: "[woman on PA] Player 310, eliminated.",
+    textFa: ""
+  },
+  {
+    start: 557, 
+    end: 559, 
+    text: "Player 260, pass.",
+    textFa: "بازیکن ۲۶۰، موفق شد"
+  },
+  {
+    start: 560, 
+    end: 562, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 566, 
+    end: 567, 
+    text: "[both gasping]",
+    textFa: ""
+  },
+  {
+    start: 569, 
+    end: 570, 
+    text: "[Yeong-sam] Calm down!",
+    textFa: "!آروم باش"
+  },
+  {
+    start: 572, 
+    end: 573, 
+    text: "I'm a tagger too.",
+    textFa: "منم گرگم"
+  },
+  {
+    start: 573, 
+    end: 575, 
+    text: "[both breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 587, 
+    end: 588, 
+    text: "[Geum-ja gasps quietly]",
+    textFa: ""
+  },
+  {
+    start: 588, 
+    end: 590, 
+    text: "[door lock clicks]",
+    textFa: ""
+  },
+  {
+    start: 591, 
+    end: 592, 
+    text: "[door opens]",
+    textFa: "از این طرف"
+  },
+  {
+    start: 592, 
+    end: 593, 
+    text: "[Hyun-ju] This way.",
+    textFa: ""
+  },
+  {
+    start: 594, 
+    end: 597, 
+    text: "[tense music]",
+    textFa: ""
+  },
+  {
+    start: 603, 
+    end: 604, 
+    text: "[door opens]",
+    textFa: ""
+  },
+  {
+    start: 613, 
+    end: 614, 
+    text: "Damn!",
+    textFa: "!سگ توش"
+  },
+  {
+    start: 617, 
+    end: 618, 
+    text: "[Nam-gyu] Go that way.",
+    textFa: "از اون‌طرف برو"
+  },
+  {
+    start: 621, 
+    end: 622, 
+    text: "[Player 235] Goddamnit.",
+    textFa: "لعنت بهش"
+  },
+  {
+    start: 624, 
+    end: 625, 
+    text: "[door lock clicks]",
+    textFa: ""
+  },
+  {
+    start: 625, 
+    end: 626, 
+    text: "[door opens]",
+    textFa: ""
+  },
+  {
+    start: 628, 
+    end: 630, 
+    text: "-[Player 235 straining] -[music intensifies]",
+    textFa: ""
+  },
+  {
+    start: 633, 
+    end: 635, 
+    text: "Fucking come at me!",
+    textFa: "!بیا ببینم چند مرده حلاجی"
+  },
+  {
+    start: 642, 
+    end: 643, 
+    text: "[yells]",
+    textFa: ""
+  },
+  {
+    start: 643, 
+    end: 644, 
+    text: "[Player 235 yells]",
+    textFa: ""
+  },
+  {
+    start: 646, 
+    end: 648, 
+    text: "[Player 235 screams]",
+    textFa: "اسکل دوزاری"
+  },
+  {
+    start: 646, 
+    end: 649, 
+    text: "[Nam-gyu] You fucking bastard.",
+    textFa: ""
+  },
+  {
+    start: 653, 
+    end: 655, 
+    text: "What the fuck are you doing?",
+    textFa: "چه غلطی داری می‌کنی؟"
+  },
+  {
+    start: 655, 
+    end: 657, 
+    text: "Help me. Stab him!",
+    textFa: "!کمک کن, بزنش"
+  },
+  {
+    start: 658, 
+    end: 659, 
+    text: "I said stab him!",
+    textFa: "!گفتم بزنش"
+  },
+  {
+    start: 660, 
+    end: 662, 
+    text: "-[stabbing] -[Player 235 screams]",
+    textFa: ""
+  },
+  {
+    start: 665, 
+    end: 666, 
+    text: "Come here, fucker!",
+    textFa: "بیا اینجا، حرومی"
+  },
+  {
+    start: 667, 
+    end: 669, 
+    text: "[Player 235 continues screaming]",
+    textFa: ""
+  },
+  {
+    start: 670, 
+    end: 672, 
+    text: "[sobbing]",
+    textFa: ""
+  },
+  {
+    start: 674, 
+    end: 676, 
+    text: "[Player 235] Please spare me.",
+    textFa: "تو رو خدا بهم رحم کنین"
+  },
+  {
+    start: 676, 
+    end: 680, 
+    text: "I have a wife and a kid. I beg you.",
+    textFa: "زن و بچه دارم, التماس می‌کنم"
+  },
+  {
+    start: 680, 
+    end: 681, 
+    text: "[Nam-gyu] I hear you.",
+    textFa: "فهمیدم"
+  },
+  {
+    start: 682, 
+    end: 683, 
+    text: "-[Player 235 whimpers] -Hang on.",
+    textFa: "صبر کن"
+  },
+  {
+    start: 684, 
+    end: 685, 
+    text: "What?",
+    textFa: "چیه؟"
+  },
+  {
+    start: 686, 
+    end: 689, 
+    text: "If you kill him, you'll pass and I won't.",
+    textFa: "اگه اون رو بکشی، فقط تو موفق می‌شی، نه من"
+  },
+  {
+    start: 690, 
+    end: 691, 
+    text: "We'll kill another one.",
+    textFa: "یکی دیگه رو هم می‌کشیم"
+  },
+  {
+    start: 691, 
+    end: 694, 
+    text: "How can I be sure you'll help me with the next one?",
+    textFa: "از کجا مطمئن باشم که سر نفر بعدی کمکم می‌کنی؟"
+  },
+  {
+    start: 694, 
+    end: 696, 
+    text: "You'll be done already.",
+    textFa: "تو که موفق می‌شی دیگه"
+  },
+  {
+    start: 697, 
+    end: 698, 
+    text: "What do we do then?",
+    textFa: "پس می‌گی چه غلطی کنیم؟"
+  },
+  {
+    start: 700, 
+    end: 701, 
+    text: "We'll do it at the same time.",
+    textFa: "همزمان انجامش می‌دیم"
+  },
+  {
+    start: 702, 
+    end: 704, 
+    text: "[Player 235 breathing heavily]",
+    textFa: "همزمان بهش چاقو بزنیم؟"
+  },
+  {
+    start: 703, 
+    end: 704, 
+    text: "Stab him at the same time?",
+    textFa: ""
+  },
+  {
+    start: 706, 
+    end: 708, 
+    text: "[dark music]",
+    textFa: ""
+  },
+  {
+    start: 710, 
+    end: 712, 
+    text: "Wow, what a sensible shit you are.",
+    textFa: "وای، اسکل باهوشی هستی‌ ها"
+  },
+  {
+    start: 716, 
+    end: 717, 
+    text: "[Player 235 whimpering]",
+    textFa: "یک، دو، سه"
+  },
+  {
+    start: 716, 
+    end: 718, 
+    text: "[both] One, two, three.",
+    textFa: ""
+  },
+  {
+    start: 718, 
+    end: 720, 
+    text: "-[both grunt] -[Player 235 groans]",
+    textFa: ""
+  },
+  {
+    start: 723, 
+    end: 725, 
+    text: "[woman on PA] 235, eliminated.",
+    textFa: "بازیکن ۲۳۵، حذف شد"
+  },
+  {
+    start: 725, 
+    end: 727, 
+    text: "[all panting]",
+    textFa: ""
+  },
+  {
+    start: 729, 
+    end: 730, 
+    text: "[gasps quietly]",
+    textFa: ""
+  },
+  {
+    start: 738, 
+    end: 739, 
+    text: "This way!",
+    textFa: "!از این طرف"
+  },
+  {
+    start: 739, 
+    end: 740, 
+    text: "Why you…",
+    textFa: ",,,ایش"
+  },
+  {
+    start: 746, 
+    end: 748, 
+    text: "[Nam-gyu exclaims in awe]",
+    textFa: ""
+  },
+  {
+    start: 748, 
+    end: 751, 
+    text: "[Nam-gyu] Myung-gi, did you see the look in his eyes as he died?",
+    textFa: "میونگ گی، وقتی داشت می‌مرد نگاه توی چشم‌هاش رو دیدی؟"
+  },
+  {
+    start: 752, 
+    end: 754, 
+    text: "[hissing]",
+    textFa: ""
+  },
+  {
+    start: 754, 
+    end: 756, 
+    text: "Slowly losing that gleam.",
+    textFa: "آروم آروم برق چشم‌هاش رو از دست داد"
+  },
+  {
+    start: 758, 
+    end: 761, 
+    text: "Turning into doll eyes. It was the same with that bitch Se-mi.",
+    textFa: "و مثل چشم‌های عروسک شد اون هرزه سه می هم همینجوری بود"
+  },
+  {
+    start: 762, 
+    end: 763, 
+    text: "Fucking fascinating, isn't it?",
+    textFa: "خیلی خفنه، نه؟"
+  },
+  {
+    start: 766, 
+    end: 767, 
+    text: "What are you doing?",
+    textFa: "چیکار داری می‌کنی؟"
+  },
+  {
+    start: 768, 
+    end: 770, 
+    text: "We can open the doors with this.",
+    textFa: "می‌تونیم درها رو با این باز کنیم"
+  },
+  {
+    start: 771, 
+    end: 772, 
+    text: "[laughs]",
+    textFa: ""
+  },
+  {
+    start: 776, 
+    end: 777, 
+    text: "Get up.",
+    textFa: "پاشو"
+  },
+  {
+    start: 777, 
+    end: 779, 
+    text: "We've only killed half a person each.",
+    textFa: "هرکدوممون فقط نصف یه آدم رو کشتیم"
+  },
+  {
+    start: 779, 
+    end: 781, 
+    text: "[chuckles]",
+    textFa: ""
+  },
+  {
+    start: 783, 
+    end: 785, 
+    text: "You're so fucking sensible.",
+    textFa: "وای خیلی نابغه‌ای"
+  },
+  {
+    start: 786, 
+    end: 788, 
+    text: "[grunts, chuckles]",
+    textFa: ""
+  },
+  {
+    start: 788, 
+    end: 790, 
+    text: "Wait for me.",
+    textFa: "صبر کن منم بیام"
+  },
+  {
+    start: 792, 
+    end: 794, 
+    text: "[ominous music]",
+    textFa: ""
+  },
+  {
+    start: 797, 
+    end: 799, 
+    text: "[man gasping in the distance]",
+    textFa: ""
+  },
+  {
+    start: 799, 
+    end: 801, 
+    text: "-[stabbing] -[man straining]",
+    textFa: ""
+  },
+  {
+    start: 802, 
+    end: 804, 
+    text: "[woman on PA] Player 105, eliminated.",
+    textFa: "بازیکن ۱۰۵، حذف شد"
+  },
+  {
+    start: 804, 
+    end: 805, 
+    text: "Player 096, pass.",
+    textFa: "بازیکن ۰۹۶، موفق شد"
+  },
+  {
+    start: 818, 
+    end: 821, 
+    text: "[Nam-gyu] Damn. You saw it, didn't you?",
+    textFa: "لعنتی, دیدیش نه؟"
+  },
+  {
+    start: 822, 
+    end: 824, 
+    text: "But you stayed hidden like a fucking rat and just watched?",
+    textFa: "ولی مثل یه موش فقط قایم شدی و تماشا کردی؟"
+  },
+  {
+    start: 824, 
+    end: 826, 
+    text: "You should've helped her.",
+    textFa: "باید کمکش می‌کردی"
+  },
+  {
+    start: 826, 
+    end: 828, 
+    text: "That fucking bitch liked you.",
+    textFa: "اون هرزه تو رو دوست داشت"
+  },
+  {
+    start: 828, 
+    end: 831, 
+    text: "So be a man this time, Min-su. Okay?",
+    textFa: "پس این یه بار رو مرد باش، باشه مین سو؟"
+  },
+  {
+    start: 833, 
+    end: 835, 
+    text: "[all panting]",
+    textFa: ""
+  },
+  {
+    start: 838, 
+    end: 840, 
+    text: "[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 847, 
+    end: 848, 
+    text: "-[bone snaps] -[Jun-hee screams]",
+    textFa: "جون هی"
+  },
+  {
+    start: 848, 
+    end: 850, 
+    text: "-[Geum-ja] Jun-hee. -[Jun-hee groans]",
+    textFa: ""
+  },
+  {
+    start: 853, 
+    end: 854, 
+    text: "Jun-hee.",
+    textFa: "جون هی"
+  },
+  {
+    start: 856, 
+    end: 857, 
+    text: "Step aside.",
+    textFa: "برو کنار"
+  },
+  {
+    start: 858, 
+    end: 862, 
+    text: "I just need to kill that damn bitch.",
+    textFa: "فقط باید اون هرزه خانوم رو بکشم"
+  },
+  {
+    start: 866, 
+    end: 869, 
+    text: "Or give me the old hag.",
+    textFa: "یا به جاش اون پیرزنه رو بده من"
+  },
+  {
+    start: 869, 
+    end: 871, 
+    text: "[music intensifies]",
+    textFa: ""
+  },
+  {
+    start: 888, 
+    end: 889, 
+    text: "[Yeong-sam yells]",
+    textFa: ""
+  },
+  {
+    start: 892, 
+    end: 893, 
+    text: "[Yeong-sam groans]",
+    textFa: ""
+  },
+  {
+    start: 896, 
+    end: 897, 
+    text: "-[Hyun-ju straining] -[Yeong-sam yelling]",
+    textFa: ""
+  },
+  {
+    start: 899, 
+    end: 900, 
+    text: "[Yeong-sam] Fuck!",
+    textFa: "!سگ توش"
+  },
+  {
+    start: 902, 
+    end: 902, 
+    text: "[Hyun-ju yells]",
+    textFa: ""
+  },
+  {
+    start: 904, 
+    end: 906, 
+    text: "-[bone snaps] -[Yeong-sam groans]",
+    textFa: ""
+  },
+  {
+    start: 906, 
+    end: 907, 
+    text: "-[Hyun-ju straining] -No.",
+    textFa: "نه"
+  },
+  {
+    start: 912, 
+    end: 913, 
+    text: "[stabbing]",
+    textFa: ""
+  },
+  {
+    start: 914, 
+    end: 915, 
+    text: "[straining]",
+    textFa: ""
+  },
+  {
+    start: 916, 
+    end: 918, 
+    text: "[Hyun-ju panting]",
+    textFa: ""
+  },
+  {
+    start: 920, 
+    end: 921, 
+    text: "[Jeong-dae] It's a triangle.",
+    textFa: "مثلثه"
+  },
+  {
+    start: 922, 
+    end: 923, 
+    text: "You open it.",
+    textFa: "بازش کن"
+  },
+  {
+    start: 923, 
+    end: 924, 
+    text: "[Player 232] Step aside.",
+    textFa: "برو کنار"
+  },
+  {
+    start: 926, 
+    end: 927, 
+    text: "[door lock clicks]",
+    textFa: ""
+  },
+  {
+    start: 931, 
+    end: 933, 
+    text: "Where the hell is the exit?",
+    textFa: "خروجی کدوم گوریه؟"
+  },
+  {
+    start: 934, 
+    end: 936, 
+    text: "[Jeong-dae and Player 232 gasp]",
+    textFa: "یه لحظه صبر کن- تف توش-"
+  },
+  {
+    start: 936, 
+    end: 937, 
+    text: "-Wait a second. -[Jeong-dae] Shit.",
+    textFa: "!نه، هی! صبر کن"
+  },
+  {
+    start: 936, 
+    end: 938, 
+    text: "[Player 232] No, hey! Wait!",
+    textFa: ""
+  },
+  {
+    start: 938, 
+    end: 940, 
+    text: "[Player 349 yelling]",
+    textFa: ""
+  },
+  {
+    start: 940, 
+    end: 941, 
+    text: "[Player 232 screaming]",
+    textFa: ""
+  },
+  {
+    start: 941, 
+    end: 943, 
+    text: "[tense music]",
+    textFa: ""
+  },
+  {
+    start: 943, 
+    end: 945, 
+    text: "[Player 232] Fuck!",
+    textFa: "!لعنت"
+  },
+  {
+    start: 947, 
+    end: 949, 
+    text: "-[Player 349 yells] -[Player 232 groaning]",
+    textFa: ""
+  },
+  {
+    start: 951, 
+    end: 951, 
+    text: "[stabbing]",
+    textFa: ""
+  },
+  {
+    start: 952, 
+    end: 954, 
+    text: "-[Player 349 straining] -[Player 232 groaning]",
+    textFa: ""
+  },
+  {
+    start: 954, 
+    end: 954, 
+    text: "[stabbing]",
+    textFa: ""
+  },
+  {
+    start: 965, 
+    end: 966, 
+    text: "[exhales]",
+    textFa: ""
+  },
+  {
+    start: 967, 
+    end: 968, 
+    text: "[Hyun-ju] Let me take a look.",
+    textFa: "بذار یه نگاه بندازم"
+  },
+  {
+    start: 969, 
+    end: 970, 
+    text: "[Jun-hee groans]",
+    textFa: "می‌تونی راه بری؟"
+  },
+  {
+    start: 970, 
+    end: 971, 
+    text: "Can you walk?",
+    textFa: ""
+  },
+  {
+    start: 973, 
+    end: 976, 
+    text: "Let's go. Anyone who heard that will head this way.",
+    textFa: "بریم, هرکسی شنیده باشه به این طرف میاد"
+  },
+  {
+    start: 977, 
+    end: 978, 
+    text: "[Jun-hee groans]",
+    textFa: ""
+  },
+  {
+    start: 981, 
+    end: 981, 
+    text: "[Geum-ja] Careful.",
+    textFa: "مراقب باش"
+  },
+  {
+    start: 983, 
+    end: 985, 
+    text: "[woman on PA] Player 232, eliminated.",
+    textFa: "بازیکن ۲۳۲، حذف شد"
+  },
+  {
+    start: 986, 
+    end: 988, 
+    text: "Player 349, pass.",
+    textFa: "بازیکن ۳۴۹، موفق شد"
+  },
+  {
+    start: 1002, 
+    end: 1004, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 1006, 
+    end: 1007, 
+    text: "[Nam-gyu yelps]",
+    textFa: ""
+  },
+  {
+    start: 1008, 
+    end: 1010, 
+    text: "-[Myung-gi strains] -[Player 411 screams]",
+    textFa: ""
+  },
+  {
+    start: 1011, 
+    end: 1012, 
+    text: "[Myung-gi and Nam-gyu strain]",
+    textFa: ""
+  },
+  {
+    start: 1012, 
+    end: 1014, 
+    text: "[music intensifies]",
+    textFa: ""
+  },
+  {
+    start: 1018, 
+    end: 1020, 
+    text: "That's it. There, look!",
+    textFa: "!ایناهاش, ببین، نگاه کن"
+  },
+  {
+    start: 1020, 
+    end: 1023, 
+    text: "Those eyes. Doll eyes.",
+    textFa: "اون چشم‌ها، چشم‌های عروسک"
+  },
+  {
+    start: 1027, 
+    end: 1028, 
+    text: "Isn't it so freaking fascinating?",
+    textFa: "وای خدایی باحال نیست؟"
+  },
+  {
+    start: 1030, 
+    end: 1032, 
+    text: "[Nam-gyu snickers]",
+    textFa: "بازیکن ۴۱۱، حذف شد"
+  },
+  {
+    start: 1031, 
+    end: 1034, 
+    text: "[woman on PA] Player 411, eliminated.",
+    textFa: ""
+  },
+  {
+    start: 1035, 
+    end: 1037, 
+    text: "[Jun-hee panting]",
+    textFa: ""
+  },
+  {
+    start: 1038, 
+    end: 1040, 
+    text: "Player 124,",
+    textFa: "،بازیکن ۱۲۴"
+  },
+  {
+    start: 1040, 
+    end: 1042, 
+    text: "Player 333, pass.",
+    textFa: "و بازیکن ۳۳۳، موفق شدند"
+  },
+  {
+    start: 1043, 
+    end: 1045, 
+    text: "He passed.",
+    textFa: "موفق شد"
+  },
+  {
+    start: 1045, 
+    end: 1046, 
+    text: "Who?",
+    textFa: "کی؟"
+  },
+  {
+    start: 1047, 
+    end: 1049, 
+    text: "My friend.",
+    textFa: "دوستم- دوستت؟-"
+  },
+  {
+    start: 1049, 
+    end: 1051, 
+    text: "-Your friend? -[door lock clicks]",
+    textFa: "همونی که تیمت رو باهاش عوض کردی؟"
+  },
+  {
+    start: 1050, 
+    end: 1052, 
+    text: "-The one you switched teams with? -[door opens]",
+    textFa: ""
+  },
+  {
+    start: 1053, 
+    end: 1056, 
+    text: "Yes, he said he'd come help me if he passed.",
+    textFa: "آره, گفت اگه زنده بمونه میاد کمکم"
+  },
+  {
+    start: 1058, 
+    end: 1060, 
+    text: "Don't count on it. It'll be hard to find us.",
+    textFa: "روش حساب نکن, پیدا کردن ما سخته"
+  },
+  {
+    start: 1060, 
+    end: 1062, 
+    text: "He promised me.",
+    textFa: "بهم قول داده"
+  },
+  {
+    start: 1062, 
+    end: 1063, 
+    text: "He's going to come.",
+    textFa: "حتما میاد"
+  },
+  {
+    start: 1064, 
+    end: 1065, 
+    text: "-[Nam-gyu] The Amazing Myung-gi. -[dark music]",
+    textFa: "میونگ گی شاهکار"
+  },
+  {
+    start: 1065, 
+    end: 1067, 
+    text: "Where are you going?",
+    textFa: "کجا داری می‌ری؟"
+  },
+  {
+    start: 1068, 
+    end: 1070, 
+    text: "I've got to find someone.",
+    textFa: "باید یه نفر رو پیدا کنم"
+  },
+  {
+    start: 1070, 
+    end: 1072, 
+    text: "That bitch you have a thing with?",
+    textFa: "همون جنده‌ای که باهاش لاس می‌زنی؟"
+  },
+  {
+    start: 1074, 
+    end: 1077, 
+    text: "What are you going to do if you find her? Protect her?",
+    textFa: "حالا پیداش کنی که چی بشه؟ ازش محافظت کنی؟"
+  },
+  {
+    start: 1078, 
+    end: 1080, 
+    text: "I'll protect that bitch with you.",
+    textFa: "منم باهات از اون هرزه محافظت می‌کنم"
+  },
+  {
+    start: 1081, 
+    end: 1083, 
+    text: "If you lay a finger on her, I'll kill you.",
+    textFa: "انگشتت بهش بخوره، کشتمت"
+  },
+  {
+    start: 1085, 
+    end: 1088, 
+    text: "You've been so sensible, but now you're a total drama queen.",
+    textFa: "تا الان خیلی منطقی بودی یهویی چی شد احساساتت فوران کرد؟"
+  },
+  {
+    start: 1093, 
+    end: 1095, 
+    text: "It's not just a fling. You're in love.",
+    textFa: "لاس نیست, عاشق همدیگه‌این، نه؟"
+  },
+  {
+    start: 1097, 
+    end: 1099, 
+    text: "You little shit, you're in love with her.",
+    textFa: "عه، پس عاشقشی گاگول"
+  },
+  {
+    start: 1100, 
+    end: 1101, 
+    text: "-You do fucking love her. -[ominous music]",
+    textFa: "واقعا عاشقشی"
+  },
+  {
+    start: 1102, 
+    end: 1107, 
+    text: "♪ We were in love, we met ♪",
+    textFa: "عاشق همدیگه شدیم، همدیگه رو دیدیم"
+  },
+  {
+    start: 1107, 
+    end: 1110, 
+    text: "♪ And became an unforgettable memory ♪",
+    textFa: "و یه خاطره فراموش نشدنی شدیم"
+  },
+  {
+    start: 1110, 
+    end: 1112, 
+    text: "♪ Like sad romantic dramas… ♪",
+    textFa: ",,,مثل سریال‌های عاشقانه غمگین"
+  },
+  {
+    start: 1112, 
+    end: 1113, 
+    text: "I'll help you find her.",
+    textFa: "کمکت می‌کنم پیداش کنی"
+  },
+  {
+    start: 1114, 
+    end: 1115, 
+    text: "[Myung-gi] I don't need your help.",
+    textFa: "به کمکت نیازی ندارم"
+  },
+  {
+    start: 1115, 
+    end: 1119, 
+    text: "What if you run into a Blue while you're trying to find her?",
+    textFa: "اگه وقتی دنبالشی یکی از آبی‌ها رو ببینی چی؟"
+  },
+  {
+    start: 1119, 
+    end: 1120, 
+    text: "What are you gonna do?",
+    textFa: "می‌خوای چیکار کنی؟"
+  },
+  {
+    start: 1122, 
+    end: 1123, 
+    text: "Hm?",
+    textFa: ""
+  },
+  {
+    start: 1124, 
+    end: 1126, 
+    text: "Who cares? I've already passed.",
+    textFa: "به یه ورم، من که موفق شدم"
+  },
+  {
+    start: 1126, 
+    end: 1129, 
+    text: "No, you're too damn soft.",
+    textFa: "نه، تو زیادی مهربونی"
+  },
+  {
+    start: 1129, 
+    end: 1132, 
+    text: "The Amazing Myung-gi of MG Coin. This is why you went bust.",
+    textFa: "میونگ گی خفن از ام‌جی کوین برای همین به گِل نشستی"
+  },
+  {
+    start: 1132, 
+    end: 1134, 
+    text: "-[stabbing] -[woman screaming]",
+    textFa: ""
+  },
+  {
+    start: 1135, 
+    end: 1136, 
+    text: "[panting]",
+    textFa: ",,,جون هی! جون هی"
+  },
+  {
+    start: 1136, 
+    end: 1138, 
+    text: "[Myung-gi] Jun-hee! Jun-hee…",
+    textFa: ""
+  },
+  {
+    start: 1139, 
+    end: 1140, 
+    text: "[exhales]",
+    textFa: ""
+  },
+  {
+    start: 1142, 
+    end: 1144, 
+    text: "[Player 276 breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 1146, 
+    end: 1147, 
+    text: "-[stabbing] -[Player 400 groaning]",
+    textFa: "بازیکن ۴۰۰، حذف شد"
+  },
+  {
+    start: 1146, 
+    end: 1148, 
+    text: "[woman on PA] Player 400, eliminated.",
+    textFa: ""
+  },
+  {
+    start: 1149, 
+    end: 1153, 
+    text: "The Amazing Myung-gi, we've got to kill every member of the Blue Team we see.",
+    textFa: "میونگ گی شاهکار، باید هرکدوم از اعضای تیم آبی رو که می‌بینیم، بکشیم"
+  },
+  {
+    start: 1154, 
+    end: 1155, 
+    text: "Think about it.",
+    textFa: "مغزت رو به کار بنداز"
+  },
+  {
+    start: 1155, 
+    end: 1158, 
+    text: "The rule was kill one person to pass.",
+    textFa: "قانون این بود که برای رد شدن از این مرحله، یه نفر رو بکشیم"
+  },
+  {
+    start: 1158, 
+    end: 1161, 
+    text: "They didn't say we couldn't kill more than one.",
+    textFa: "نگفتن نمی‌تونیم بیشتر از یه نفر رو بکشیم که"
+  },
+  {
+    start: 1161, 
+    end: 1164, 
+    text: "So if we kill more of those assholes,",
+    textFa: "پس اگه بیشتر بکشیمشون"
+  },
+  {
+    start: 1164, 
+    end: 1167, 
+    text: "there won't be enough left for all the red ones to kill.",
+    textFa: "تعداد کسایی که تیم قرمز باید بکشن کم می‌شه"
+  },
+  {
+    start: 1167, 
+    end: 1171, 
+    text: "That means, for every blue one we kill, we're eliminating a red one too.",
+    textFa: "یعنی، به ازای هر عضو تیم آبی که می‌کشیم یه عضو تیم قرمز رو هم حذف می‌کنیم"
+  },
+  {
+    start: 1171, 
+    end: 1174, 
+    text: "And that will increase the prize by two people's shares.",
+    textFa: "و اینجوری جایزه رو به اندازه سهم دو نفر بیشتر می‌شه"
+  },
+  {
+    start: 1176, 
+    end: 1177, 
+    text: "Got it?",
+    textFa: "گرفتی؟"
+  },
+  {
+    start: 1180, 
+    end: 1181, 
+    text: "What do you fucking think?",
+    textFa: "نظر تخمیت چیه؟"
+  },
+  {
+    start: 1182, 
+    end: 1183, 
+    text: "Pretty fucking sensible, right?",
+    textFa: "حق گفتم، نه؟"
+  },
+  {
+    start: 1185, 
+    end: 1187, 
+    text: "[music intensifies]",
+    textFa: ""
+  },
+  {
+    start: 1200, 
+    end: 1202, 
+    text: "[gasps]",
+    textFa: ""
+  },
+  {
+    start: 1205, 
+    end: 1206, 
+    text: "[breath trembling]",
+    textFa: ""
+  },
+  {
+    start: 1220, 
+    end: 1221, 
+    text: "-[stabbing] -[woman screaming]",
+    textFa: ""
+  },
+  {
+    start: 1221, 
+    end: 1223, 
+    text: "-[stabbing] -[man straining]",
+    textFa: ""
+  },
+  {
+    start: 1225, 
+    end: 1228, 
+    text: "[woman on PA] Player 394, eliminated.",
+    textFa: "بازیکن ۳۹۴، حذف شد"
+  },
+  {
+    start: 1228, 
+    end: 1231, 
+    text: "Player 336, pass.",
+    textFa: "بازیکن ۳۳۶، موفق شد"
+  },
+  {
+    start: 1231, 
+    end: 1233, 
+    text: "-[Dae-ho gasping] -[suspenseful music]",
+    textFa: ""
+  },
+  {
+    start: 1236, 
+    end: 1237, 
+    text: "[yelps]",
+    textFa: ""
+  },
+  {
+    start: 1242, 
+    end: 1243, 
+    text: "[panting]",
+    textFa: ""
+  },
+  {
+    start: 1247, 
+    end: 1248, 
+    text: "[yells]",
+    textFa: ""
+  },
+  {
+    start: 1251, 
+    end: 1253, 
+    text: "Fuck! [screams]",
+    textFa: "!لعنتی"
+  },
+  {
+    start: 1254, 
+    end: 1255, 
+    text: "[Player 359 yells]",
+    textFa: ""
+  },
+  {
+    start: 1256, 
+    end: 1258, 
+    text: "[both straining]",
+    textFa: ""
+  },
+  {
+    start: 1260, 
+    end: 1261, 
+    text: "[Dae-ho whimpering]",
+    textFa: ""
+  },
+  {
+    start: 1265, 
+    end: 1267, 
+    text: "[panting]",
+    textFa: ""
+  },
+  {
+    start: 1273, 
+    end: 1274, 
+    text: "[Dae-ho groans]",
+    textFa: ""
+  },
+  {
+    start: 1278, 
+    end: 1280, 
+    text: "[dark music]",
+    textFa: ""
+  },
+  {
+    start: 1287, 
+    end: 1288, 
+    text: "[groans]",
+    textFa: ""
+  },
+  {
+    start: 1298, 
+    end: 1300, 
+    text: "[man screaming in the distance]",
+    textFa: ""
+  },
+  {
+    start: 1303, 
+    end: 1305, 
+    text: "[man whimpering]",
+    textFa: ""
+  },
+  {
+    start: 1306, 
+    end: 1307, 
+    text: "[man screaming]",
+    textFa: "یکم دیگه تحمل کن"
+  },
+  {
+    start: 1307, 
+    end: 1308, 
+    text: "[Geum-ja] Hang in there just a bit longer.",
+    textFa: ""
+  },
+  {
+    start: 1311, 
+    end: 1312, 
+    text: "This way.",
+    textFa: "از این طرف"
+  },
+  {
+    start: 1314, 
+    end: 1316, 
+    text: "[ominous music]",
+    textFa: ""
+  },
+  {
+    start: 1317, 
+    end: 1318, 
+    text: "Sit down for a minute.",
+    textFa: "یه لحظه بشین"
+  },
+  {
+    start: 1320, 
+    end: 1321, 
+    text: "Let me take a look.",
+    textFa: "بذار یه نگاه بندازم"
+  },
+  {
+    start: 1322, 
+    end: 1323, 
+    text: "[Hyun-ju sighs]",
+    textFa: ""
+  },
+  {
+    start: 1326, 
+    end: 1327, 
+    text: "Is it sprained?",
+    textFa: "پیچ خورده؟"
+  },
+  {
+    start: 1327, 
+    end: 1329, 
+    text: "Her ankle might be fractured.",
+    textFa: "احتمالا مچش شکسته"
+  },
+  {
+    start: 1331, 
+    end: 1332, 
+    text: "[gasps]",
+    textFa: "چیکار کنیم؟"
+  },
+  {
+    start: 1332, 
+    end: 1334, 
+    text: "What do we do?",
+    textFa: "نباید باهاش راه بره"
+  },
+  {
+    start: 1333, 
+    end: 1334, 
+    text: "{\an8}She shouldn't walk on it.",
+    textFa: ""
+  },
+  {
+    start: 1336, 
+    end: 1339, 
+    text: "For now, let's hide here and see how things go.",
+    textFa: "فعلا اینجا قایم شیم ببینیم اوضاع چطوری می‌شه"
+  },
+  {
+    start: 1340, 
+    end: 1342, 
+    text: "Don't do that just for me.",
+    textFa: "به خاطر من نمونین"
+  },
+  {
+    start: 1345, 
+    end: 1347, 
+    text: "I'll hide in here alone.",
+    textFa: "من تنها قایم می‌شم"
+  },
+  {
+    start: 1347, 
+    end: 1350, 
+    text: "You should go find the exit.",
+    textFa: "باید برین خروجی رو پیدا کنین"
+  },
+  {
+    start: 1350, 
+    end: 1351, 
+    text: "I'll…",
+    textFa: ",,,من"
+  },
+  {
+    start: 1351, 
+    end: 1353, 
+    text: "stay here with her.",
+    textFa: "باهاش می‌مونم"
+  },
+  {
+    start: 1353, 
+    end: 1355, 
+    text: "-What? -[Geum-ja] You should go, Hyun-ju.",
+    textFa: "چی؟- تو باید بری، هیون جو-"
+  },
+  {
+    start: 1356, 
+    end: 1361, 
+    text: "We've already been a big enough burden on you.",
+    textFa: "تا الانشم بار اضافی روی دوشت بودیم"
+  },
+  {
+    start: 1370, 
+    end: 1372, 
+    text: "[Jun-hee panting heavily]",
+    textFa: ""
+  },
+  {
+    start: 1372, 
+    end: 1374, 
+    text: "-[Geum-ja] Oh, my goodness. -[Hyun-ju] What's wrong?",
+    textFa: "وای خدا- چی شده؟-"
+  },
+  {
+    start: 1375, 
+    end: 1376, 
+    text: "-[Geum-ja] Good heavens. -[gasps]",
+    textFa: "ای وای"
+  },
+  {
+    start: 1376, 
+    end: 1377, 
+    text: "[Geum-ja] Her water broke.",
+    textFa: "کیسه آبش پاره شد"
+  },
+  {
+    start: 1378, 
+    end: 1380, 
+    text: "[Hyun-ju] What… What do we do?",
+    textFa: "چی,,, چیکار کنیم؟"
+  },
+  {
+    start: 1390, 
+    end: 1392, 
+    text: "[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 1410, 
+    end: 1411, 
+    text: "Huh?",
+    textFa: ""
+  },
+  {
+    start: 1416, 
+    end: 1417, 
+    text: "[whimpering]",
+    textFa: ""
+  },
+  {
+    start: 1419, 
+    end: 1420, 
+    text: "Please don't kill me.",
+    textFa: ""
+  },
+  {
+    start: 1424, 
+    end: 1426, 
+    text: "[man whimpering]",
+    textFa: "آقا، من رو یادتون نمیاد؟"
+  },
+  {
+    start: 1425, 
+    end: 1427, 
+    text: "Sir, don't you remember me?",
+    textFa: ""
+  },
+  {
+    start: 1428, 
+    end: 1429, 
+    text: "When we played Mingle,",
+    textFa: "وقتی بازی معاشرت رو انجام دادیم"
+  },
+  {
+    start: 1430, 
+    end: 1433, 
+    text: "we went into that room together as a three.",
+    textFa: "سه نفری باهم رفتیم توی اتاق"
+  },
+  {
+    start: 1433, 
+    end: 1436, 
+    text: "You're here with your mother, right?",
+    textFa: "با مادرت اینجایی، نه؟"
+  },
+  {
+    start: 1436, 
+    end: 1439, 
+    text: "I also have a sick mother outside.",
+    textFa: "منم اون بیرون یه مادر مریض دارم"
+  },
+  {
+    start: 1439, 
+    end: 1442, 
+    text: "She has cancer. She's in the hospital right now.",
+    textFa: "سرطان داره, الان بیمارستانه"
+  },
+  {
+    start: 1442, 
+    end: 1445, 
+    text: "[man sobbing]",
+    textFa: ""
+  },
+  {
+    start: 1448, 
+    end: 1450, 
+    text: "Please spare me.",
+    textFa: "بهم رحم کن"
+  },
+  {
+    start: 1453, 
+    end: 1454, 
+    text: "[man yells]",
+    textFa: ""
+  },
+  {
+    start: 1455, 
+    end: 1457, 
+    text: "[tense music]",
+    textFa: ""
+  },
+  {
+    start: 1461, 
+    end: 1462, 
+    text: "[Yong-sik screams]",
+    textFa: ""
+  },
+  {
+    start: 1473, 
+    end: 1475, 
+    text: "[Player 172] Die!",
+    textFa: "!بمیر"
+  },
+  {
+    start: 1477, 
+    end: 1478, 
+    text: "-[stabbing] -[Player 172 groaning]",
+    textFa: ""
+  },
+  {
+    start: 1481, 
+    end: 1482, 
+    text: "[Player 172 groans]",
+    textFa: ""
+  },
+  {
+    start: 1484, 
+    end: 1485, 
+    text: "[gasping]",
+    textFa: ""
+  },
+  {
+    start: 1486, 
+    end: 1487, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 1488, 
+    end: 1491, 
+    text: "[woman on PA] Player 172, eliminated.",
+    textFa: "بازیکن ۱۷۲، حذف شد"
+  },
+  {
+    start: 1491, 
+    end: 1493, 
+    text: "Player 203, pass.",
+    textFa: "بازیکن ۲۰۳، موفق شد"
+  },
+  {
+    start: 1494, 
+    end: 1496, 
+    text: "[Yong-sik breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 1497, 
+    end: 1500, 
+    text: "[Geum-ja] Take a deep breath in and breathe out.",
+    textFa: "نفس‌های عمیق بکش"
+  },
+  {
+    start: 1500, 
+    end: 1502, 
+    text: "-One, two… -[Jun-hee screaming]",
+    textFa: ",,,یک، دو"
+  },
+  {
+    start: 1503, 
+    end: 1504, 
+    text: "Oh, dear. Shush.",
+    textFa: "عزیزم، هیس"
+  },
+  {
+    start: 1504, 
+    end: 1507, 
+    text: "-One, two, three. Push. -[man] Hey! Stop!",
+    textFa: "!هی! بس کن- یک, دو, سه, زور بزن-"
+  },
+  {
+    start: 1507, 
+    end: 1511, 
+    text: "[Geum-ja] That's it. Yes, just a little more.",
+    textFa: "آفرین, همینه، یکم بیشتر"
+  },
+  {
+    start: 1512, 
+    end: 1513, 
+    text: "-[Jun-hee groans in pain] -Hyun-ju.",
+    textFa: "هیون جو"
+  },
+  {
+    start: 1513, 
+    end: 1515, 
+    text: "Come hold Jun-hee's hand.",
+    textFa: "بیا دست جون هی رو بگیر"
+  },
+  {
+    start: 1516, 
+    end: 1517, 
+    text: "-Okay. -[man screaming in the distance]",
+    textFa: "باشه"
+  },
+  {
+    start: 1519, 
+    end: 1521, 
+    text: "Ready? All right, I need you to push again.",
+    textFa: "آماده‌ای؟ خیلی‌خب، ازت می‌خوام دوباره زور بزنی"
+  },
+  {
+    start: 1521, 
+    end: 1525, 
+    text: "One, two, three!",
+    textFa: "!یک، دو، سه"
+  },
+  {
+    start: 1525, 
+    end: 1528, 
+    text: "[straining]",
+    textFa: ""
+  },
+  {
+    start: 1533, 
+    end: 1535, 
+    text: "[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 1538, 
+    end: 1540, 
+    text: "I think we've been here before.",
+    textFa: "فکر کنم قبلا اینجا بودیم"
+  },
+  {
+    start: 1541, 
+    end: 1544, 
+    text: "Can you really hear those voices?",
+    textFa: "واقعا اون صداها رو می‌شنوی؟"
+  },
+  {
+    start: 1544, 
+    end: 1545, 
+    text: "Shush!",
+    textFa: "!هیس"
+  },
+  {
+    start: 1550, 
+    end: 1552, 
+    text: "[ghostly music]",
+    textFa: ""
+  },
+  {
+    start: 1554, 
+    end: 1555, 
+    text: "It's that door!",
+    textFa: "!از اون دره صدا میاد"
+  },
+  {
+    start: 1555, 
+    end: 1557, 
+    text: "[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 1558, 
+    end: 1561, 
+    text: "I hear them calling me from there.",
+    textFa: "می‌شنوم که از پشت در صدام می‌زنن"
+  },
+  {
+    start: 1568, 
+    end: 1569, 
+    text: "Circle.",
+    textFa: "دایره"
+  },
+  {
+    start: 1572, 
+    end: 1574, 
+    text: "[key jingling]",
+    textFa: "کلیدم داره می‌لرزه"
+  },
+  {
+    start: 1573, 
+    end: 1575, 
+    text: "My key is vibrating.",
+    textFa: ""
+  },
+  {
+    start: 1576, 
+    end: 1578, 
+    text: "This is the exit!",
+    textFa: "!راه خروج اینجاست"
+  },
+  {
+    start: 1578, 
+    end: 1579, 
+    text: "[woman] I believe you, shaman of the sea.",
+    textFa: "بهت اعتماد دارم، شمن دریا"
+  },
+  {
+    start: 1591, 
+    end: 1592, 
+    text: "Ma'am?",
+    textFa: "خانم؟"
+  },
+  {
+    start: 1592, 
+    end: 1594, 
+    text: "-[tense music] -[players screaming]",
+    textFa: ""
+  },
+  {
+    start: 1594, 
+    end: 1595, 
+    text: "[Player 006 groaning]",
+    textFa: ""
+  },
+  {
+    start: 1598, 
+    end: 1599, 
+    text: "[Player 447 groans]",
+    textFa: ""
+  },
+  {
+    start: 1603, 
+    end: 1604, 
+    text: "[woman on PA] Player 006, eliminated.",
+    textFa: "بازیکن شماره‌ی 006، حذف شد"
+  },
+  {
+    start: 1605, 
+    end: 1606, 
+    text: "[Dae-ho yelps]",
+    textFa: "بازیکن شماره‌ی 447، حذف شد"
+  },
+  {
+    start: 1606, 
+    end: 1607, 
+    text: "Player 447, eliminated.",
+    textFa: ""
+  },
+  {
+    start: 1607, 
+    end: 1608, 
+    text: "[Dae-ho yells in pain]",
+    textFa: ""
+  },
+  {
+    start: 1609, 
+    end: 1610, 
+    text: "[exhales]",
+    textFa: ""
+  },
+  {
+    start: 1615, 
+    end: 1616, 
+    text: "[Dae-ho groans]",
+    textFa: ""
+  },
+  {
+    start: 1618, 
+    end: 1620, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 1632, 
+    end: 1634, 
+    text: "[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 1640, 
+    end: 1641, 
+    text: "You piece of shit.",
+    textFa: "کثافت دیوث"
+  },
+  {
+    start: 1642, 
+    end: 1644, 
+    text: "You think you can harm me?",
+    textFa: "فکر کردی می‌تونی بهم صدمه بزنی؟"
+  },
+  {
+    start: 1644, 
+    end: 1646, 
+    text: "[Seon-nyeo breathes shakily]",
+    textFa: ""
+  },
+  {
+    start: 1650, 
+    end: 1651, 
+    text: "Don't do this.",
+    textFa: "این کار رو نکن"
+  },
+  {
+    start: 1652, 
+    end: 1654, 
+    text: "I'll clear all your bad karma.",
+    textFa: "من کار‌های بدی که انجام دادی رو از بین می‌برم"
+  },
+  {
+    start: 1655, 
+    end: 1656, 
+    text: "You…",
+    textFa: ",,,تو"
+  },
+  {
+    start: 1657, 
+    end: 1660, 
+    text: "You're looking for him, aren't you? Player 388.",
+    textFa: "388 دنبالش می‌گردی مگه نه؟ بازیکن شماره‌ی"
+  },
+  {
+    start: 1661, 
+    end: 1663, 
+    text: "The one who betrayed you.",
+    textFa: "همونی که بهت خیانت کرد"
+  },
+  {
+    start: 1663, 
+    end: 1665, 
+    text: "I saw him.",
+    textFa: "من دیدمش"
+  },
+  {
+    start: 1667, 
+    end: 1669, 
+    text: "He was right outside just now.",
+    textFa: "دقیقا بیرون اینجا بود"
+  },
+  {
+    start: 1670, 
+    end: 1671, 
+    text: "-He injured his leg. -[ominous music]",
+    textFa: "پاش آسیب دیده"
+  },
+  {
+    start: 1672, 
+    end: 1674, 
+    text: "He went that way, leaving a trail of blood.",
+    textFa: "از اون طرف رفت، رد خونش هم مونده"
+  },
+  {
+    start: 1677, 
+    end: 1678, 
+    text: "Go kill him.",
+    textFa: "برو بکشش"
+  },
+  {
+    start: 1680, 
+    end: 1682, 
+    text: "Go kill him.",
+    textFa: "برو بکشش"
+  },
+  {
+    start: 1684, 
+    end: 1688, 
+    text: "If you kill him, all your bad karma will be cleared.",
+    textFa: "اگر بزنی بکشیش، کل کار‌های بدی که انجام دادی پاک می‌شه"
+  },
+  {
+    start: 1691, 
+    end: 1693, 
+    text: "[panting]",
+    textFa: ""
+  },
+  {
+    start: 1710, 
+    end: 1712, 
+    text: "[huffing]",
+    textFa: ""
+  },
+  {
+    start: 1712, 
+    end: 1713, 
+    text: "[groaning in pain]",
+    textFa: ""
+  },
+  {
+    start: 1716, 
+    end: 1718, 
+    text: "-I can see the head. -[dark music]",
+    textFa: "سرش رو دیدم"
+  },
+  {
+    start: 1718, 
+    end: 1719, 
+    text: "All right, one more push.",
+    textFa: "خیلی‌خب، یه فشار دیگه"
+  },
+  {
+    start: 1719, 
+    end: 1722, 
+    text: "One, two, three!",
+    textFa: "!یک، دو، سه"
+  },
+  {
+    start: 1722, 
+    end: 1725, 
+    text: "-[Jun-hee straining] -[Hyun-ju breathing shakily]",
+    textFa: ""
+  },
+  {
+    start: 1727, 
+    end: 1730, 
+    text: "[woman on PA] Player 440, eliminated.",
+    textFa: "بازیکن شماره‌ی 441، حذف شد"
+  },
+  {
+    start: 1730, 
+    end: 1733, 
+    text: "Player 192, pass.",
+    textFa: "بازیکن شماره‌ی 192، برنده شد"
+  },
+  {
+    start: 1733, 
+    end: 1734, 
+    text: "[man] Excuse me.",
+    textFa: "ببخشید"
+  },
+  {
+    start: 1736, 
+    end: 1737, 
+    text: "Have you seen Se-mi?",
+    textFa: "سه می رو ندیدی؟"
+  },
+  {
+    start: 1738, 
+    end: 1740, 
+    text: "She's tall with short hair.",
+    textFa: "قدش بلنده موهاش هم کوتاهه"
+  },
+  {
+    start: 1741, 
+    end: 1743, 
+    text: "Nam-gyu is trying to kill her. I have to find her!",
+    textFa: "!نام گیو می‌خواد بکشتش, باید پیداش کنم"
+  },
+  {
+    start: 1744, 
+    end: 1747, 
+    text: "I have to find her. Please help me find her!",
+    textFa: "باید پیداش کنم !تو رو خدا کمکم کن پیداش کنم"
+  },
+  {
+    start: 1748, 
+    end: 1749, 
+    text: "[breath trembling]",
+    textFa: ""
+  },
+  {
+    start: 1762, 
+    end: 1763, 
+    text: "[sighs]",
+    textFa: ""
+  },
+  {
+    start: 1773, 
+    end: 1775, 
+    text: "[breath trembling]",
+    textFa: ""
+  },
+  {
+    start: 1778, 
+    end: 1779, 
+    text: "Dear gods of heaven and earth…",
+    textFa: ",,, پروردگار آسمان‌ها و زمین"
+  },
+  {
+    start: 1781, 
+    end: 1782, 
+    text: "EXIT",
+    textFa: "(خروج)"
+  },
+  {
+    start: 1783, 
+    end: 1784, 
+    text: "Thank you.",
+    textFa: "ممنونم"
+  },
+  {
+    start: 1785, 
+    end: 1786, 
+    text: "[gasps excitedly]",
+    textFa: ""
+  },
+  {
+    start: 1790, 
+    end: 1792, 
+    text: "[dark music]",
+    textFa: ""
+  },
+  {
+    start: 1792, 
+    end: 1794, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 1799, 
+    end: 1800, 
+    text: "[door rattling]",
+    textFa: ""
+  },
+  {
+    start: 1807, 
+    end: 1809, 
+    text: "[woman screaming in the distance]",
+    textFa: ""
+  },
+  {
+    start: 1814, 
+    end: 1816, 
+    text: "[whimpering]",
+    textFa: ""
+  },
+  {
+    start: 1821, 
+    end: 1823, 
+    text: "[sobbing]",
+    textFa: ""
+  },
+  {
+    start: 1839, 
+    end: 1841, 
+    text: "[woman gasping in the distance]",
+    textFa: ""
+  },
+  {
+    start: 1841, 
+    end: 1843, 
+    text: "-[crashing] -[woman screaming]",
+    textFa: ""
+  },
+  {
+    start: 1863, 
+    end: 1864, 
+    text: "[sighs in frustration]",
+    textFa: ""
+  },
+  {
+    start: 1879, 
+    end: 1881, 
+    text: "[gasps]",
+    textFa: "همدیگه رو دیدیم، عاشق شدیم"
+  },
+  {
+    start: 1879, 
+    end: 1883, 
+    text: "[Nam-gyu] ♪ We were in love, we met ♪",
+    textFa: ""
+  },
+  {
+    start: 1883, 
+    end: 1886, 
+    text: "♪ And became an unforgettable… ♪",
+    textFa: ",,,و عشقمون فراموش نشدنی شد"
+  },
+  {
+    start: 1885, 
+    end: 1887, 
+    text: "-[Nam-gyu humming excitedly] -[knife scraping on wall]",
+    textFa: ""
+  },
+  {
+    start: 1891, 
+    end: 1895, 
+    text: "♪ We were in love, we met ♪",
+    textFa: "همدیگه رو دیدیم، عاشق شدیم"
+  },
+  {
+    start: 1895, 
+    end: 1898, 
+    text: "♪ And became an unforgettable… ♪",
+    textFa: ",,,عشقمون فراموش نشدنی شد"
+  },
+  {
+    start: 1898, 
+    end: 1900, 
+    text: "[Nam-gyu humming]",
+    textFa: ""
+  },
+  {
+    start: 1903, 
+    end: 1905, 
+    text: "-[Nam-gyu humming] -[dark music]",
+    textFa: ""
+  },
+  {
+    start: 1905, 
+    end: 1907, 
+    text: "♪ And became an unforgettable… ♪",
+    textFa: ",,,عشقمون فراموش نشدنی شد"
+  },
+  {
+    start: 1907, 
+    end: 1910, 
+    text: "[chuckles]",
+    textFa: ""
+  },
+  {
+    start: 1910, 
+    end: 1913, 
+    text: "Hey, are you asleep?",
+    textFa: "هی، خوابی؟"
+  },
+  {
+    start: 1913, 
+    end: 1914, 
+    text: "Wake up.",
+    textFa: "بیدار شو"
+  },
+  {
+    start: 1914, 
+    end: 1917, 
+    text: "Hey, wakey-wakey.",
+    textFa: "هی، یا علی بگو بلند شو, زود باش"
+  },
+  {
+    start: 1917, 
+    end: 1919, 
+    text: "[whining] Come on.",
+    textFa: "بیا بازی کنیم, حوصله‌ام سر رفته"
+  },
+  {
+    start: 1918, 
+    end: 1921, 
+    text: "Let's play. I'm bored.",
+    textFa: ""
+  },
+  {
+    start: 1921, 
+    end: 1923, 
+    text: "I said wake up! [strains]",
+    textFa: "!گفتم پاشو"
+  },
+  {
+    start: 1924, 
+    end: 1925, 
+    text: "[Myung-gi] Let's go.",
+    textFa: "بیا بریم"
+  },
+  {
+    start: 1930, 
+    end: 1932, 
+    text: "Are you pretending to be asleep?",
+    textFa: "داری ادای خوابیدن در میاری؟"
+  },
+  {
+    start: 1932, 
+    end: 1933, 
+    text: "[Myung-gi] Come on, let's go.",
+    textFa: "زود باش، بیا بریم"
+  },
+  {
+    start: 1935, 
+    end: 1937, 
+    text: "Let me wake him up first.",
+    textFa: "بذار اول بیدارش کنم"
+  },
+  {
+    start: 1937, 
+    end: 1938, 
+    text: "[Myung-gi] Whatever.",
+    textFa: "اصلا به کتفم"
+  },
+  {
+    start: 1938, 
+    end: 1940, 
+    text: "[whining] Hey!",
+    textFa: "!هی"
+  },
+  {
+    start: 1940, 
+    end: 1945, 
+    text: "The Amazing Myung-gi. Play with me, play with me.",
+    textFa: "ای میونگ گی ابر شاهکار بیا بازی کنیم، بیا بازی کنیم"
+  },
+  {
+    start: 1945, 
+    end: 1947, 
+    text: "[gasping]",
+    textFa: ""
+  },
+  {
+    start: 1948, 
+    end: 1950, 
+    text: "[door lock clicks]",
+    textFa: ""
+  },
+  {
+    start: 1950, 
+    end: 1952, 
+    text: "[door opens]",
+    textFa: ""
+  },
+  {
+    start: 1952, 
+    end: 1954, 
+    text: "[tense music]",
+    textFa: ""
+  },
+  {
+    start: 1961, 
+    end: 1962, 
+    text: "[yells]",
+    textFa: ""
+  },
+  {
+    start: 1966, 
+    end: 1968, 
+    text: "There really is an exit?",
+    textFa: "واقعا یه راه خروج وجود داره؟"
+  },
+  {
+    start: 1969, 
+    end: 1972, 
+    text: "The gods of heaven and earth led me to it.",
+    textFa: "پروردگار آسمان‌ها و زمین بهم نشونش دادن"
+  },
+  {
+    start: 1972, 
+    end: 1973, 
+    text: "-Why didn't you get out then? -[woman screaming]",
+    textFa: "پس چرا نرفتی بیرون؟"
+  },
+  {
+    start: 1974, 
+    end: 1976, 
+    text: "-You need all three keys to open it. -[woman announces on PA]",
+    textFa: "هر سه تا کلید رو لازم داری تا بازش کنی"
+  },
+  {
+    start: 1977, 
+    end: 1980, 
+    text: "I have the circle, you have the other two. Now we can open it.",
+    textFa: "من دایره رو دارم، تو هم دوتای دیگه رو داری الان می‌تونیم بازش کنیم"
+  },
+  {
+    start: 1980, 
+    end: 1981, 
+    text: "Are you sure?",
+    textFa: "مطمئنی؟"
+  },
+  {
+    start: 1982, 
+    end: 1984, 
+    text: "Why else would I bring you with me?",
+    textFa: "پس چرا برداشتم تو رو با خودم آوردم؟"
+  },
+  {
+    start: 1985, 
+    end: 1986, 
+    text: "[Jeong-dae] Wait.",
+    textFa: "وایستا"
+  },
+  {
+    start: 1986, 
+    end: 1989, 
+    text: "How do you know the way though?",
+    textFa: "راهش رو از کجا بلدی؟"
+  },
+  {
+    start: 1990, 
+    end: 1991, 
+    text: "Everything looks the same to me.",
+    textFa: "اینجا همه جاهاش عین همه"
+  },
+  {
+    start: 1992, 
+    end: 1993, 
+    text: "-You idiot. -[amusing music]",
+    textFa: "خل مغز مشنگ"
+  },
+  {
+    start: 1995, 
+    end: 1997, 
+    text: "I don't see the way.",
+    textFa: "من راه رو نمی‌بینم"
+  },
+  {
+    start: 1998, 
+    end: 2001, 
+    text: "I listen to the voices of the gods of heaven and earth.",
+    textFa: "به صداهای پروردگار آسمان‌ها و زمین گوش می‌دم"
+  },
+  {
+    start: 2017, 
+    end: 2019, 
+    text: "-You're so close. Push again. -[Hyun-ju] A bit more.",
+    textFa: "تقریبا تمومه, زور بزن- یکم دیگه-"
+  },
+  {
+    start: 2019, 
+    end: 2021, 
+    text: "-[Jun-hee straining] -[squelching]",
+    textFa: ""
+  },
+  {
+    start: 2022, 
+    end: 2023, 
+    text: "[Geum-ja and Jun-hee exhale]",
+    textFa: ""
+  },
+  {
+    start: 2024, 
+    end: 2025, 
+    text: "[baby crying]",
+    textFa: ""
+  },
+  {
+    start: 2030, 
+    end: 2032, 
+    text: "-[dark music] -[Hyun-ju gasps]",
+    textFa: ""
+  },
+  {
+    start: 2037, 
+    end: 2038, 
+    text: "It's a little princess.",
+    textFa: "یه پرنسس کوچولوی نازه"
+  },
+  {
+    start: 2047, 
+    end: 2049, 
+    text: "Hyun-ju, take the baby.",
+    textFa: "هیون جو، بچه رو بگیر"
+  },
+  {
+    start: 2053, 
+    end: 2054, 
+    text: "[Hyun-ju gasps]",
+    textFa: ""
+  },
+  {
+    start: 2071, 
+    end: 2072, 
+    text: "[Hyun-ju] Jun-hee.",
+    textFa: "جون هی"
+  },
+  {
+    start: 2081, 
+    end: 2083, 
+    text: "[baby crying]",
+    textFa: ""
+  },
+  {
+    start: 2107, 
+    end: 2108, 
+    text: "[door opens]",
+    textFa: ""
+  },
+  {
+    start: 2119, 
+    end: 2121, 
+    text: "-[tense music] -[Player 202 yells]",
+    textFa: ""
+  },
+  {
+    start: 2124, 
+    end: 2125, 
+    text: "[Player 202 yells]",
+    textFa: ""
+  },
+  {
+    start: 2130, 
+    end: 2132, 
+    text: "[Hyun-ju screams]",
+    textFa: ""
+  },
+  {
+    start: 2133, 
+    end: 2134, 
+    text: "[Player 202 yells]",
+    textFa: ""
+  },
+  {
+    start: 2136, 
+    end: 2137, 
+    text: "-[Hyun-ju grunts] -[Player 202 groans]",
+    textFa: ""
+  },
+  {
+    start: 2144, 
+    end: 2145, 
+    text: "[Player 202 yelling] Fuck!",
+    textFa: "!ریدم توش"
+  },
+  {
+    start: 2150, 
+    end: 2153, 
+    text: "[Player 202 yells]",
+    textFa: ""
+  },
+  {
+    start: 2154, 
+    end: 2156, 
+    text: "[Player 202 screaming]",
+    textFa: ""
+  },
+  {
+    start: 2161, 
+    end: 2163, 
+    text: "-[Player 202 groaning] -[Hyun-ju straining]",
+    textFa: ""
+  },
+  {
+    start: 2164, 
+    end: 2166, 
+    text: "[Hyun-ju grunts]",
+    textFa: ""
+  },
+  {
+    start: 2166, 
+    end: 2168, 
+    text: "[Hyun-ju breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 2171, 
+    end: 2172, 
+    text: "[body thuds]",
+    textFa: ""
+  },
+  {
+    start: 2194, 
+    end: 2195, 
+    text: "[grunting]",
+    textFa: ""
+  },
+  {
+    start: 2202, 
+    end: 2205, 
+    text: "[ominous music]",
+    textFa: ""
+  },
+  {
+    start: 2205, 
+    end: 2207, 
+    text: "EXIT",
+    textFa: "(خروج)"
+  },
+  {
+    start: 2209, 
+    end: 2210, 
+    text: "[straining]",
+    textFa: ""
+  },
+  {
+    start: 2225, 
+    end: 2228, 
+    text: "[\"Congratulations\" playing on speakers]",
+    textFa: ""
+  },
+  {
+    start: 2246, 
+    end: 2248, 
+    text: "-[dark music] -[grunting]",
+    textFa: ""
+  },
+  {
+    start: 2256, 
+    end: 2257, 
+    text: "[door opens]",
+    textFa: ""
+  },
+  {
+    start: 2259, 
+    end: 2260, 
+    text: "Hyun-ju!",
+    textFa: "!هیون جو"
+  },
+  {
+    start: 2261, 
+    end: 2262, 
+    text: "I found the exit.",
+    textFa: "راه خروج رو پیدا کردم"
+  },
+  {
+    start: 2262, 
+    end: 2264, 
+    text: "We can get out of here together.",
+    textFa: "می‌تونیم باهمدیگه از اینجا بریم بیرون"
+  },
+  {
+    start: 2264, 
+    end: 2265, 
+    text: "Come on, hurry.",
+    textFa: "زود باشین, عجله کنین"
+  },
+  {
+    start: 2265, 
+    end: 2267, 
+    text: "-[stabbing] -[groans]",
+    textFa: ""
+  },
+  {
+    start: 2272, 
+    end: 2273, 
+    text: "[Hyun-ju groans]",
+    textFa: ""
+  },
+  {
+    start: 2280, 
+    end: 2281, 
+    text: "-[body thuds] -[panting]",
+    textFa: ""
+  },
+  {
+    start: 2283, 
+    end: 2284, 
+    text: "[Geum-ja breathing shakily]",
+    textFa: ""
+  },
+  {
+    start: 2285, 
+    end: 2288, 
+    text: "-[breath trembling] -[baby cooing]",
+    textFa: ""
+  },
+  {
+    start: 2300, 
+    end: 2301, 
+    text: "[Nam-gyu] The Amazing Myung-gi!",
+    textFa: "!میونگ گی ابر شاهکار"
+  },
+  {
+    start: 2302, 
+    end: 2304, 
+    text: "Did you get another one?",
+    textFa: "یه نفر دیگه پیدا کردی؟"
+  },
+  {
+    start: 2308, 
+    end: 2309, 
+    text: "[Myung-gi] Yeah.",
+    textFa: "آره"
+  },
+  {
+    start: 2313, 
+    end: 2314, 
+    text: "What's going on?",
+    textFa: "چه خبره؟"
+  },
+  {
+    start: 2315, 
+    end: 2317, 
+    text: "Any more left in there?",
+    textFa: "بازم آدم هست؟"
+  },
+  {
+    start: 2317, 
+    end: 2318, 
+    text: "No, there aren't.",
+    textFa: "نه، دیگه کسی نیست"
+  },
+  {
+    start: 2320, 
+    end: 2323, 
+    text: "-[Nam-gyu] MG Coin, my slave, I'm Thanos. -[Myung-gi] Let's go another way.",
+    textFa: "ام جی کوین، برده‌ی من, من تانوسم- بیا از یه راه دیگه بریم-"
+  },
+  {
+    start: 2323, 
+    end: 2326, 
+    text: "♪ We've got to kill half of humanity But we're running out of time ♪",
+    textFa: "نصف آدم‌ها رو کشتیم، ولی داره وقتمون تموم می‌شه"
+  },
+  {
+    start: 2326, 
+    end: 2328, 
+    text: "[breath trembling]",
+    textFa: ""
+  },
+  {
+    start: 2389, 
+    end: 2390, 
+    text: "[grunts]",
+    textFa: ""
+  },
+  {
+    start: 2408, 
+    end: 2411, 
+    text: "[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 2430, 
+    end: 2431, 
+    text: "[door shuts closed]",
+    textFa: ""
+  },
+  {
+    start: 2431, 
+    end: 2433, 
+    text: "[breath trembling]",
+    textFa: ""
+  },
+  {
+    start: 2435, 
+    end: 2437, 
+    text: "[baby cooing]",
+    textFa: ""
+  },
+  {
+    start: 2439, 
+    end: 2440, 
+    text: "[necklace snaps]",
+    textFa: ""
+  },
+  {
+    start: 2448, 
+    end: 2450, 
+    text: "[Geum-ja breathing shakily]",
+    textFa: ""
+  },
+  {
+    start: 2451, 
+    end: 2454, 
+    text: "Hyun-ju said she had found the exit.",
+    textFa: ""
+  },
+  {
+    start: 2455, 
+    end: 2457, 
+    text: "I'm sure it's somewhere nearby.",
+    textFa: "مطئنم یه جایی همین نزدیکی‌هاست"
+  },
+  {
+    start: 2458, 
+    end: 2460, 
+    text: "Can't we just stay here until it's over?",
+    textFa: "نمی‌تونیم همین‌جا صبر کنیم تا تموم شه؟"
+  },
+  {
+    start: 2461, 
+    end: 2462, 
+    text: "That's too dangerous.",
+    textFa: "زیادی خطرناکه"
+  },
+  {
+    start: 2462, 
+    end: 2465, 
+    text: "Someone will hear the baby and come for us.",
+    textFa: "یه نفر صدای بچه رو می‌شنوه و میاد دنبالمون"
+  },
+  {
+    start: 2473, 
+    end: 2475, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 2482, 
+    end: 2485, 
+    text: "There really was an exit.",
+    textFa: "پس واقعا یه راه خروجی وجود داشت"
+  },
+  {
+    start: 2493, 
+    end: 2494, 
+    text: "[Seon-nyeo] You fool.",
+    textFa: "پخمه"
+  },
+  {
+    start: 2495, 
+    end: 2496, 
+    text: "I already told you.",
+    textFa: "بهت گفتم دیگه"
+  },
+  {
+    start: 2497, 
+    end: 2499, 
+    text: "You need all three keys to open it.",
+    textFa: "هر سه تا کلید رو برای باز کردنش لازم داری"
+  },
+  {
+    start: 2505, 
+    end: 2508, 
+    text: "[\"Congratulations\" playing on speakers]",
+    textFa: ""
+  },
+  {
+    start: 2510, 
+    end: 2513, 
+    text: "Dear gods of heaven and earth. Thank you.",
+    textFa: "پروردگار آسمان‌ها و زمین, ازت ممنونم"
+  },
+  {
+    start: 2513, 
+    end: 2514, 
+    text: "[Seon-nyeo yelps]",
+    textFa: ""
+  },
+  {
+    start: 2515, 
+    end: 2516, 
+    text: "Stupid bitch.",
+    textFa: "پتیاره‌ی احمق"
+  },
+  {
+    start: 2517, 
+    end: 2519, 
+    text: "[Seon-nyeo] No!",
+    textFa: "!نه"
+  },
+  {
+    start: 2521, 
+    end: 2523, 
+    text: "[breathing heavily]",
+    textFa: "!لاشی حرومزاده"
+  },
+  {
+    start: 2522, 
+    end: 2524, 
+    text: "-You goddamn bastard! -[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 2524, 
+    end: 2527, 
+    text: "You shall be cooked in the fires of hell!",
+    textFa: "!باید توش آتیش جهنم تیکه تیکه بشی"
+  },
+  {
+    start: 2529, 
+    end: 2533, 
+    text: "The gods of heaven and earth will smash your skull, shatter your spine,",
+    textFa: "پروردگار آسمان‌ها و زمین جمجمه‌ات رو می‌شکنه و پوستت رو یه تیکه می‌کنه"
+  },
+  {
+    start: 2533, 
+    end: 2538, 
+    text: "and pulverize all your organs!",
+    textFa: "!بعدش هم تمام جوارح بدنت رو له می‌کنه"
+  },
+  {
+    start: 2540, 
+    end: 2541, 
+    text: "[man] Excuse me.",
+    textFa: "ببخشید"
+  },
+  {
+    start: 2551, 
+    end: 2552, 
+    text: "Have you seen Se-mi?",
+    textFa: "سه می رو ندیدی؟"
+  },
+  {
+    start: 2555, 
+    end: 2558, 
+    text: "[spluttering] Brother, I…",
+    textFa: ",,,هیونگ‌نیم، من"
+  },
+  {
+    start: 2558, 
+    end: 2561, 
+    text: "I really wanted to do well.",
+    textFa: "واقعا می‌خواستم کارم رو خوب انجام بدم"
+  },
+  {
+    start: 2563, 
+    end: 2565, 
+    text: "I…",
+    textFa: ",,,من"
+  },
+  {
+    start: 2565, 
+    end: 2568, 
+    text: "I never served in the Marines. It was a lie.",
+    textFa: "من هیچ‌وقت عضو نیروی دریایی نبودم, همه‌اش دروغ بود"
+  },
+  {
+    start: 2568, 
+    end: 2571, 
+    text: "I didn't even serve in the military. I've never even held a gun.",
+    textFa: "حتی سربازی هم نرفتم, یه بارم تفنگ نگرفتم دستم"
+  },
+  {
+    start: 2571, 
+    end: 2574, 
+    text: "Even my tattoo is fake.",
+    textFa: "حتی تتوم هم فیکه"
+  },
+  {
+    start: 2574, 
+    end: 2577, 
+    text: "I lied so I could be with you guys.",
+    textFa: "دروغ گفتم تا پیش شماها باشم"
+  },
+  {
+    start: 2579, 
+    end: 2581, 
+    text: "I thought if I were one of you,",
+    textFa: "با خودم گفتم اگه باهاتون باشم"
+  },
+  {
+    start: 2581, 
+    end: 2583, 
+    text: "even a pathetic loser like me…",
+    textFa: ",,,حتی یه بازنده‌ی رقت انگیز مثل من هم"
+  },
+  {
+    start: 2585, 
+    end: 2587, 
+    text: "-could do anything. -[Gi-hun breathing heavily]",
+    textFa: "می‌تونه هرکاری که بخواد بکنه"
+  },
+  {
+    start: 2590, 
+    end: 2592, 
+    text: "It's your fault.",
+    textFa: "تقصیر توئه"
+  },
+  {
+    start: 2593, 
+    end: 2596, 
+    text: "-[sobbing] Brother. -[tense music]",
+    textFa: "هیونگ‌نیم"
+  },
+  {
+    start: 2597, 
+    end: 2601, 
+    text: "I was going to bring back the magazines. I swear.",
+    textFa: "می‌خواستم مجله‌ها رو برگردونم, قسم می‌خورم"
+  },
+  {
+    start: 2601, 
+    end: 2605, 
+    text: "I had gathered them, and I was going to bring them back.",
+    textFa: "جمعشون کرده بودم، و قرار بود برشون گردونم"
+  },
+  {
+    start: 2609, 
+    end: 2610, 
+    text: "But suddenly…",
+    textFa: ",,,ولی یهویی"
+  },
+  {
+    start: 2613, 
+    end: 2615, 
+    text: "Suddenly, I got scared.",
+    textFa: "ترسیدم, خیلی ترسیدم"
+  },
+  {
+    start: 2619, 
+    end: 2621, 
+    text: "It's all your fault!",
+    textFa: "!همه‌اش تقصیر توئه"
+  },
+  {
+    start: 2621, 
+    end: 2622, 
+    text: "[Dae-ho screaming]",
+    textFa: ""
+  },
+  {
+    start: 2623, 
+    end: 2625, 
+    text: "[Gi-hun] You killed them!",
+    textFa: "!تو کشتی‌‌اشون"
+  },
+  {
+    start: 2625, 
+    end: 2628, 
+    text: "You're the one who killed them all!",
+    textFa: "!تو همه‌اشون رو کشتی"
+  },
+  {
+    start: 2628, 
+    end: 2629, 
+    text: "You!",
+    textFa: "!تو"
+  },
+  {
+    start: 2629, 
+    end: 2630, 
+    text: "[yelling in fear]",
+    textFa: ""
+  },
+  {
+    start: 2632, 
+    end: 2635, 
+    text: "I'm sorry. I'm so sorry.",
+    textFa: "ببخشید, گوه خوردم"
+  },
+  {
+    start: 2635, 
+    end: 2637, 
+    text: "-I'm so sorry. -[grunting angrily]",
+    textFa: "!تو رو خدا"
+  },
+  {
+    start: 2637, 
+    end: 2639, 
+    text: "Spare me!",
+    textFa: "گوه خوردم، من رو نکش"
+  },
+  {
+    start: 2638, 
+    end: 2641, 
+    text: "Please, don't kill me.",
+    textFa: ""
+  },
+  {
+    start: 2642, 
+    end: 2644, 
+    text: "You motherfucker!",
+    textFa: "!حرومزاده"
+  },
+  {
+    start: 2644, 
+    end: 2646, 
+    text: "-[Dae-ho strains] -[Gi-hun groans]",
+    textFa: ""
+  },
+  {
+    start: 2649, 
+    end: 2652, 
+    text: "[man whimpering]",
+    textFa: ""
+  },
+  {
+    start: 2653, 
+    end: 2656, 
+    text: "-[both breathing shakily] -[eerie music]",
+    textFa: ""
+  },
+  {
+    start: 2659, 
+    end: 2660, 
+    text: "[man gasping in the distance]",
+    textFa: ""
+  },
+  {
+    start: 2660, 
+    end: 2662, 
+    text: "[man screaming]",
+    textFa: ""
+  },
+  {
+    start: 2664, 
+    end: 2666, 
+    text: "[woman on PA] Player 350, eliminated.",
+    textFa: "بازیکن شماره‌ی 350، حذف شد"
+  },
+  {
+    start: 2666, 
+    end: 2668, 
+    text: "Player 353, pass.",
+    textFa: "بازیکن شماره‌ی 353، برنده شد"
+  },
+  {
+    start: 2684, 
+    end: 2686, 
+    text: "-[Geum-ja gasps] -[music intensifies]",
+    textFa: "(خروج)"
+  },
+  {
+    start: 2685, 
+    end: 2687, 
+    text: "EXIT",
+    textFa: ""
+  },
+  {
+    start: 2689, 
+    end: 2691, 
+    text: "[Min-su] Nam-gyu is trying to kill Se-mi.",
+    textFa: "نام گیو می‌خواد سه می رو بکشه"
+  },
+  {
+    start: 2691, 
+    end: 2693, 
+    text: "[ominous music]",
+    textFa: ""
+  },
+  {
+    start: 2693, 
+    end: 2695, 
+    text: "I have to find her.",
+    textFa: "باید پیداش کنم"
+  },
+  {
+    start: 2696, 
+    end: 2697, 
+    text: "[sobbing] I have to find Se-mi.",
+    textFa: "باید سه می رو پیدا کنم"
+  },
+  {
+    start: 2698, 
+    end: 2700, 
+    text: "I have to find Se-mi.",
+    textFa: "باید سه می رو پیدا کنم"
+  },
+  {
+    start: 2704, 
+    end: 2707, 
+    text: "Please help me find her. I have to find her.",
+    textFa: "لطفا کمکم کن پیداش کنم, باید بفهمم کجاست"
+  },
+  {
+    start: 2707, 
+    end: 2710, 
+    text: "I have to find her.",
+    textFa: "باید پیداش کنم"
+  },
+  {
+    start: 2710, 
+    end: 2712, 
+    text: "Help me.",
+    textFa: "کمکم کن"
+  },
+  {
+    start: 2714, 
+    end: 2717, 
+    text: "You should've become a ghost a long time ago.",
+    textFa: "خیلی وقت پیش باید تبدیل به روح می‌شدی"
+  },
+  {
+    start: 2718, 
+    end: 2720, 
+    text: "But you survived",
+    textFa: "ولی تونستی با لاشخوری کردن از این و اون"
+  },
+  {
+    start: 2721, 
+    end: 2722, 
+    text: "by leeching off others.",
+    textFa: "جون سالم به در ببری"
+  },
+  {
+    start: 2723, 
+    end: 2725, 
+    text: "You shameless…",
+    textFa: ",,,حرومزاده"
+  },
+  {
+    start: 2725, 
+    end: 2726, 
+    text: "[Nam-gyu] Fucking loser.",
+    textFa: "بازنده‌ی بدبخت"
+  },
+  {
+    start: 2729, 
+    end: 2730, 
+    text: "[dark music]",
+    textFa: "فقط قایم شدی و نگاه کردی؟"
+  },
+  {
+    start: 2730, 
+    end: 2731, 
+    text: "You just hid and watched?",
+    textFa: ""
+  },
+  {
+    start: 2733, 
+    end: 2734, 
+    text: "[gasps]",
+    textFa: ""
+  },
+  {
+    start: 2735, 
+    end: 2737, 
+    text: "That bitch liked you.",
+    textFa: "اون خدا زده دوستت داشت"
+  },
+  {
+    start: 2739, 
+    end: 2740, 
+    text: "[breath trembling]",
+    textFa: "چطور جرئت کردی؟"
+  },
+  {
+    start: 2739, 
+    end: 2741, 
+    text: "How dare you?",
+    textFa: ""
+  },
+  {
+    start: 2743, 
+    end: 2745, 
+    text: "Who do you think I am?",
+    textFa: "فکر کردی من کی‌ام؟"
+  },
+  {
+    start: 2746, 
+    end: 2747, 
+    text: "[breath trembling]",
+    textFa: "!گمشو"
+  },
+  {
+    start: 2747, 
+    end: 2748, 
+    text: "-Get lost! -[stabbing]",
+    textFa: ""
+  },
+  {
+    start: 2750, 
+    end: 2751, 
+    text: "[Seon-nyeo groans]",
+    textFa: ""
+  },
+  {
+    start: 2751, 
+    end: 2753, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 2754, 
+    end: 2756, 
+    text: "How dare you?",
+    textFa: "چطور تونستی؟"
+  },
+  {
+    start: 2756, 
+    end: 2759, 
+    text: "Who do you think I am…",
+    textFa: ",,,فکر کردی من"
+  },
+  {
+    start: 2761, 
+    end: 2762, 
+    text: "[Seon-nyeo groans]",
+    textFa: ""
+  },
+  {
+    start: 2762, 
+    end: 2764, 
+    text: "[Min-su breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 2769, 
+    end: 2771, 
+    text: "[Se-mi] Min-su.",
+    textFa: "مین سو"
+  },
+  {
+    start: 2774, 
+    end: 2776, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 2781, 
+    end: 2783, 
+    text: "[gasps]",
+    textFa: "سه می- بازیکن شماره‌ی 380، حذف شد-"
+  },
+  {
+    start: 2782, 
+    end: 2784, 
+    text: "-Se-mi. -[woman on PA] Player 380, eliminated.",
+    textFa: ""
+  },
+  {
+    start: 2786, 
+    end: 2789, 
+    text: "-No. -[distorted voice] Player 380, eliminated.",
+    textFa: "نه- بازیکن شماره‌ی 380، حذف شد-"
+  },
+  {
+    start: 2789, 
+    end: 2792, 
+    text: "-Se-mi, no! -[distorted voice] Player 380, eliminated.",
+    textFa: "!سه می، نه- بازیکن شماره‌ی 380، حذف شد-"
+  },
+  {
+    start: 2793, 
+    end: 2795, 
+    text: "-No! -[distorted voice] Player 380, eliminated.",
+    textFa: "!نه- بازیکن شماره‌ی 380، حذف شد-"
+  },
+  {
+    start: 2797, 
+    end: 2799, 
+    text: "[dark music]",
+    textFa: ""
+  },
+  {
+    start: 2799, 
+    end: 2801, 
+    text: "Hold her for a second.",
+    textFa: "یه لحظه نگهش دار"
+  },
+  {
+    start: 2818, 
+    end: 2819, 
+    text: "[door lock clicks]",
+    textFa: ""
+  },
+  {
+    start: 2821, 
+    end: 2823, 
+    text: "[breath trembles]",
+    textFa: ""
+  },
+  {
+    start: 2823, 
+    end: 2824, 
+    text: "Ms. Jang…",
+    textFa: ",,,خانم جانگ"
+  },
+  {
+    start: 2829, 
+    end: 2831, 
+    text: "[Dae-ho] It's my fault? My fault?",
+    textFa: "تقصیر منه؟ تقصیر من؟"
+  },
+  {
+    start: 2832, 
+    end: 2834, 
+    text: "[Dae-ho breathing heavily]",
+    textFa: "پس خودت چی؟"
+  },
+  {
+    start: 2834, 
+    end: 2836, 
+    text: "What about you?",
+    textFa: "چطور فقط تو زنده موندی و برگشتی؟"
+  },
+  {
+    start: 2835, 
+    end: 2837, 
+    text: "How come you were the only one to come back alive?",
+    textFa: ""
+  },
+  {
+    start: 2837, 
+    end: 2839, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 2845, 
+    end: 2846, 
+    text: "It was you.",
+    textFa: "تو بودی"
+  },
+  {
+    start: 2847, 
+    end: 2849, 
+    text: "It was all your doing, wasn't it?",
+    textFa: "همه‌اش کار خودت بود، مگه نه؟"
+  },
+  {
+    start: 2850, 
+    end: 2853, 
+    text: "You tricked us all so you could win the game.",
+    textFa: "همه‌مون رو گول زدی تا بتونی برنده بشی"
+  },
+  {
+    start: 2855, 
+    end: 2858, 
+    text: "[laughs]",
+    textFa: "همه‌شون رو کشتی کثافت !همه‌شون رو کشتی حروم لقمه‌ی عوضی"
+  },
+  {
+    start: 2856, 
+    end: 2860, 
+    text: "You killed them. You killed all of them, you bastard!",
+    textFa: ""
+  },
+  {
+    start: 2860, 
+    end: 2861, 
+    text: "[yells]",
+    textFa: ""
+  },
+  {
+    start: 2863, 
+    end: 2865, 
+    text: "[Dae-ho groans]",
+    textFa: ""
+  },
+  {
+    start: 2866, 
+    end: 2867, 
+    text: "[Dae-ho yells]",
+    textFa: ""
+  },
+  {
+    start: 2868, 
+    end: 2869, 
+    text: "[Dae-ho yelps]",
+    textFa: ""
+  },
+  {
+    start: 2871, 
+    end: 2872, 
+    text: "[Dae-ho groans]",
+    textFa: ""
+  },
+  {
+    start: 2875, 
+    end: 2877, 
+    text: "-[Dae-ho yells] -[Gi-hun groans]",
+    textFa: ""
+  },
+  {
+    start: 2878, 
+    end: 2879, 
+    text: "[Dae-ho groaning]",
+    textFa: ""
+  },
+  {
+    start: 2891, 
+    end: 2892, 
+    text: "Yong-sik.",
+    textFa: "یونگ شیک"
+  },
+  {
+    start: 2905, 
+    end: 2906, 
+    text: "No.",
+    textFa: "نه"
+  },
+  {
+    start: 2906, 
+    end: 2907, 
+    text: "Move.",
+    textFa: "برو کنار"
+  },
+  {
+    start: 2908, 
+    end: 2910, 
+    text: "Yong-sik, no. You can't do this.",
+    textFa: "یونگ شیک نه, نمی‌تونی این کار رو کنی"
+  },
+  {
+    start: 2911, 
+    end: 2913, 
+    text: "Move. I couldn't do it.",
+    textFa: "برو کنار‌, من نتونستم"
+  },
+  {
+    start: 2913, 
+    end: 2916, 
+    text: "I couldn't kill anyone.",
+    textFa: "نتونستم کسی رو بکشم"
+  },
+  {
+    start: 2916, 
+    end: 2918, 
+    text: "So I'm going to die.",
+    textFa: "پس قراره خودم بمیرم"
+  },
+  {
+    start: 2918, 
+    end: 2920, 
+    text: "Mom, I'm going to die.",
+    textFa: "قراره بمیرم مامان"
+  },
+  {
+    start: 2921, 
+    end: 2922, 
+    text: "I'm going to die.",
+    textFa: "قراره بمیرم"
+  },
+  {
+    start: 2923, 
+    end: 2926, 
+    text: "I'm going to die. I couldn't kill anyone, Mom.",
+    textFa: "من می‌میرم, نتونستم کسی رو بکشم مامان"
+  },
+  {
+    start: 2926, 
+    end: 2927, 
+    text: "Nobody.",
+    textFa: "هیچ‌کس رو"
+  },
+  {
+    start: 2928, 
+    end: 2930, 
+    text: "Then stab me.",
+    textFa: "پس من رو بزن"
+  },
+  {
+    start: 2931, 
+    end: 2933, 
+    text: "I've lived long enough.",
+    textFa: "به اندازه‌ی کافی زندگی کردم"
+  },
+  {
+    start: 2935, 
+    end: 2936, 
+    text: "Yong-sik,",
+    textFa: "،یونگ شیک"
+  },
+  {
+    start: 2937, 
+    end: 2940, 
+    text: "just stab me with the knife.",
+    textFa: "من رو با چاقو بزن"
+  },
+  {
+    start: 2940, 
+    end: 2944, 
+    text: "Then you, Jun-hee and her baby will all survive.",
+    textFa: "بعدش تو، جون هی، و این بچه نجات پیدا می‌کنین"
+  },
+  {
+    start: 2952, 
+    end: 2954, 
+    text: "[panting]",
+    textFa: ""
+  },
+  {
+    start: 2955, 
+    end: 2958, 
+    text: "-[gasps] -[players screaming]",
+    textFa: ""
+  },
+  {
+    start: 2959, 
+    end: 2961, 
+    text: "[players screaming]",
+    textFa: ""
+  },
+  {
+    start: 2961, 
+    end: 2962, 
+    text: "[running footsteps approaching]",
+    textFa: ""
+  },
+  {
+    start: 2965, 
+    end: 2967, 
+    text: "[panting]",
+    textFa: "نزدیک نشو"
+  },
+  {
+    start: 2966, 
+    end: 2968, 
+    text: "[Dae-ho] Don't come any closer.",
+    textFa: ""
+  },
+  {
+    start: 2969, 
+    end: 2971, 
+    text: "[tense music]",
+    textFa: ""
+  },
+  {
+    start: 2972, 
+    end: 2974, 
+    text: "[Dae-ho yells]",
+    textFa: ""
+  },
+  {
+    start: 2974, 
+    end: 2975, 
+    text: "[Gi-hun groans]",
+    textFa: ""
+  },
+  {
+    start: 2980, 
+    end: 2982, 
+    text: "[Gi-hun choking]",
+    textFa: "!بمیر"
+  },
+  {
+    start: 2980, 
+    end: 2983, 
+    text: "Die!",
+    textFa: ""
+  },
+  {
+    start: 2986, 
+    end: 2987, 
+    text: "[Dae-ho groans]",
+    textFa: ""
+  },
+  {
+    start: 2993, 
+    end: 2994, 
+    text: "[Dae-ho groans]",
+    textFa: ""
+  },
+  {
+    start: 2997, 
+    end: 2999, 
+    text: "[music intensifies]",
+    textFa: ""
+  },
+  {
+    start: 3007, 
+    end: 3009, 
+    text: "[choking]",
+    textFa: ""
+  },
+  {
+    start: 3009, 
+    end: 3010, 
+    text: "[Gi-hun straining]",
+    textFa: ""
+  },
+  {
+    start: 3013, 
+    end: 3015, 
+    text: "[ominous music]",
+    textFa: ""
+  },
+  {
+    start: 3016, 
+    end: 3018, 
+    text: "It's your fault.",
+    textFa: "تقصیر توئه"
+  },
+  {
+    start: 3021, 
+    end: 3022, 
+    text: "It's your…",
+    textFa: ",,,تقصیر"
+  },
+  {
+    start: 3039, 
+    end: 3040, 
+    text: "[breathing heavily]",
+    textFa: ""
+  },
+  {
+    start: 3051, 
+    end: 3053, 
+    text: "[tense music]",
+    textFa: ""
+  },
+  {
+    start: 3055, 
+    end: 3057, 
+    text: "[Yong-sik sobbing]",
+    textFa: ""
+  },
+  {
+    start: 3057, 
+    end: 3059, 
+    text: "How can I…",
+    textFa: ",,,چطوری می‌تونم"
+  },
+  {
+    start: 3061, 
+    end: 3063, 
+    text: "How can I do that to you, Mom?",
+    textFa: "چطوری این کار رو باهات کنم مامان؟"
+  },
+  {
+    start: 3064, 
+    end: 3066, 
+    text: "Yong-sik, listen to me.",
+    textFa: "یونگ شیک، بهم گوش بده"
+  },
+  {
+    start: 3066, 
+    end: 3068, 
+    text: "It's okay.",
+    textFa: "اشکالی نداره"
+  },
+  {
+    start: 3069, 
+    end: 3070, 
+    text: "So please…",
+    textFa: ",,,پس خواهش می‌کنم"
+  },
+  {
+    start: 3071, 
+    end: 3072, 
+    text: "Please just kill me.",
+    textFa: "خواهش می‌کنم من رو بکش"
+  },
+  {
+    start: 3072, 
+    end: 3073, 
+    text: "Jun-hee, get out of here!",
+    textFa: "!جون هی، برو بیرون"
+  },
+  {
+    start: 3074, 
+    end: 3075, 
+    text: "Quick!",
+    textFa: "!زود باش- یک دقیقه-"
+  },
+  {
+    start: 3075, 
+    end: 3077, 
+    text: "-Yong-sik, just do it. -[woman on PA] One minute left.",
+    textFa: "یونگ شیک، فقط انجامش بده- یک دقیقه باقی مونده-"
+  },
+  {
+    start: 3077, 
+    end: 3079, 
+    text: "[Geum-ja] Let her through and stab me.",
+    textFa: "بذار اون بره و من رو بزن"
+  },
+  {
+    start: 3079, 
+    end: 3081, 
+    text: "[music intensifies]",
+    textFa: ""
+  },
+  {
+    start: 3081, 
+    end: 3083, 
+    text: "[baby crying]",
+    textFa: ""
+  },
+  {
+    start: 3092, 
+    end: 3093, 
+    text: "I'm sorry.",
+    textFa: "ببخشید"
+  },
+  {
+    start: 3098, 
+    end: 3099, 
+    text: "[stabbing]",
+    textFa: ""
+  },
+  {
+    start: 3099, 
+    end: 3101, 
+    text: "[groans faintly]",
+    textFa: ""
+  },
+  {
+    start: 3102, 
+    end: 3104, 
+    text: "[knife clatters]",
+    textFa: ""
+  },
+  {
+    start: 3107, 
+    end: 3110, 
+    text: "[Geum-ja breathing shakily]",
+    textFa: ""
+  },
+  {
+    start: 3112, 
+    end: 3113, 
+    text: "Mom.",
+    textFa: "مامان"
+  },
+  {
+    start: 3115, 
+    end: 3117, 
+    text: "[somber music]",
+    textFa: ""
+  },
+  {
+    start: 3120, 
+    end: 3121, 
+    text: "[Yong-sik groans]",
+    textFa: ""
+  },
+  {
+    start: 3137, 
+    end: 3139, 
+    text: "[timer beeps]",
+    textFa: "بازی تمام شد"
+  },
+  {
+    start: 3137, 
+    end: 3140, 
+    text: "[woman on PA] The game has ended.",
+    textFa: ""
+  },
+  {
+    start: 3152, 
+    end: 3154, 
+    text: "It's my fault.",
+    textFa: "تقصیر منه"
+  },
+  {
+    start: 3165, 
+    end: 3166, 
+    text: "[gunshot]",
+    textFa: ""
+  },
+  {
+    start: 3166, 
+    end: 3167, 
+    text: "[knife clatters]",
+    textFa: ""
+  },
+  {
+    start: 3173, 
+    end: 3174, 
+    text: "[Geum-ja breathing shakily]",
+    textFa: ""
+  },
+  {
+    start: 3181, 
+    end: 3182, 
+    text: "Mom, I…",
+    textFa: ",,, مامان، من"
+  },
+  {
+    start: 3188, 
+    end: 3189, 
+    text: "I…",
+    textFa: ",,,من"
+  },
+  {
+    start: 3197, 
+    end: 3199, 
+    text: "[sobbing]",
+    textFa: ""
+  },
+  {
+    start: 3205, 
+    end: 3206, 
+    text: "I'm sorry.",
+    textFa: "ببخشید"
+  },
+  {
+    start: 3208, 
+    end: 3209, 
+    text: "I'm sorry.",
+    textFa: "ببخشید"
+  },
+  {
+    start: 3215, 
+    end: 3217, 
+    text: "[footsteps approaching]",
+    textFa: ""
+  },
+  {
+    start: 3223, 
+    end: 3224, 
+    text: "[Geum-ja] No!",
+    textFa: "!نه"
+  },
+  {
+    start: 3225, 
+    end: 3226, 
+    text: "Please spare my son!",
+    textFa: "!لطفا از جون پسرم بگذر"
+  },
+  {
+    start: 3227, 
+    end: 3228, 
+    text: "I did that to him!",
+    textFa: "!من این کار رو باهاش کردم"
+  },
+  {
+    start: 3228, 
+    end: 3231, 
+    text: "No!",
+    textFa: "!نه"
+  },
+  {
+    start: 3231, 
+    end: 3233, 
+    text: "[Geum-ja wailing]",
+    textFa: ""
+  },
+  {
+    start: 3234, 
+    end: 3237, 
+    text: "[woman on PA] Player 007, eliminated.",
+    textFa: "بازیکن شماره‌ی 007، حذف شد"
+  },
+  {
+    start: 3237, 
+    end: 3238, 
+    text: "[melancholy music]",
+    textFa: ""
+  },
+  {
+    start: 3385, 
+    end: 3390, 
+    text: "Subtitle translation by: Yoonjung Song",
+    textFa: ""
+  }
+];
+    // Initialize the player
+    function initPlayer() {
+      loadSettings();
+      setupEventListeners();
+      resetMouseInactiveTimer();
+      updatePlayPauseIcon();
+      updateVolumeIcon();
+    }
+
+    // Load saved settings from localStorage
+    function loadSettings() {
+      const savedSettings = JSON.parse(localStorage.getItem("videoPlayerSettings")) || {};
+
+      if (savedSettings.enSize) enSize.value = savedSettings.enSize;
+      if (savedSettings.enColor) enColor.value = savedSettings.enColor;
+      if (savedSettings.faSize) faSize.value = savedSettings.faSize;
+      if (savedSettings.faColor) faColor.value = savedSettings.faColor;
+      if (savedSettings.opacity) opacity.value = savedSettings.opacity;
+      if (savedSettings.showEnglish !== undefined) showEnglish = savedSettings.showEnglish;
+      if (savedSettings.showPersian !== undefined) showPersian = savedSettings.showPersian;
+      if (savedSettings.volume !== undefined) {
+        video.volume = savedSettings.volume;
+        volumeSlider.value = savedSettings.volume;
+      }
+
+      updateSubtitleStyles();
+      updateToggleButtons();
+      updateVolumeIcon();
+    }
+
+    // Save settings to localStorage
+    function saveSettings() {
+      const settings = {
+        enSize: enSize.value,
+        enColor: enColor.value,
+        faSize: faSize.value,
+        faColor: faColor.value,
+        opacity: opacity.value,
+        showEnglish,
+        showPersian,
+        volume: video.volume,
+      };
+      localStorage.setItem("videoPlayerSettings", JSON.stringify(settings));
+    }
+
+    // Update subtitle styles based on settings
+    function updateSubtitleStyles() {
+      const englishTexts = document.querySelectorAll("#overlaySubtitle > div:first-child");
+      const persianTexts = document.querySelectorAll(".persian-subtitle");
+
+      englishTexts.forEach((el) => {
+        el.style.fontSize = `${enSize.value}rem`;
+        el.style.color = enColor.value;
+        el.style.opacity = opacity.value;
+        el.style.display = showEnglish ? "block" : "none";
+      });
+
+      persianTexts.forEach((el) => {
+        el.style.fontSize = `${faSize.value}rem`;
+        el.style.color = faColor.value;
+        el.style.opacity = opacity.value;
+        el.style.display = showPersian ? "block" : "none";
+      });
+    }
+
+    // Update toggle buttons state
+    function updateToggleButtons() {
+      toggleEnBtn.style.background = showEnglish ? "rgba(241, 196, 15, 0.3)" : "rgba(0,0,0,0.7)";
+      toggleFaBtn.style.background = showPersian ? "rgba(241, 196, 15, 0.3)" : "rgba(0,0,0,0.7)";
+    }
+
+    // Update play/pause button icon
+    function updatePlayPauseIcon() {
+      playPauseBtn.innerHTML = isPlaying ? '<i class="fas fa-pause"></i>' : '<i class="fas fa-play"></i>';
+    }
+
+    // Update volume button icon based on volume level
+    function updateVolumeIcon() {
+      if (video.volume === 0 || video.muted) {
+        volumeBtn.innerHTML = '<i class="fas fa-volume-mute"></i>';
+      } else if (video.volume < 0.5) {
+        volumeBtn.innerHTML = '<i class="fas fa-volume-down"></i>';
+      } else {
+        volumeBtn.innerHTML = '<i class="fas fa-volume-up"></i>';
+      }
+    }
+
+    // Format time in MM:SS format
+    function formatTime(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+    }
+
+    // Update progress bar and time display
+    function updateProgress() {
+      const progress = (video.currentTime / video.duration) * 100;
+      progressBar.style.width = `${progress}%`;
+      currentTimeDisplay.textContent = formatTime(video.currentTime);
+    }
+
+    // Seek video when progress bar is clicked
+    function seekVideo(e) {
+      const rect = progressContainer.getBoundingClientRect();
+      const pos = (e.clientX - rect.left) / rect.width;
+      video.currentTime = pos * video.duration;
+    }
+
+    // Toggle fullscreen mode
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        videoContainer.requestFullscreen().catch((err) => {
+          console.error(`Error attempting to enable fullscreen: ${err.message}`);
+        });
+        isFullscreen = true;
+        videoContainer.classList.add("fullscreen");
+      } else {
+        document.exitFullscreen();
+        isFullscreen = false;
+        videoContainer.classList.remove("fullscreen");
+      }
+    }
+
+    // Reset the timer that hides controls when mouse is inactive
+    function resetMouseInactiveTimer() {
+      clearTimeout(mouseInactiveTimeout);
+      controlsContainer.classList.remove("hidden");
+
+      mouseInactiveTimeout = setTimeout(() => {
+        if (isPlaying && settingsPanel.style.display !== "block" && wordInfoCard.style.display !== "block") {
+          controlsContainer.classList.add("hidden");
+        }
+      }, mouseInactiveDelay);
+    }
+
+    // Show seek animation indicator
+    function showSeekIndicator(direction) {
+      const indicator = document.createElement("div");
+      indicator.className = "seek-indicator";
+      indicator.innerHTML = direction === "forward" ? '<i class="fas fa-forward"></i>' : '<i class="fas fa-backward"></i>';
+      indicator.style.left = `${Math.random() * 80 + 10}%`;
+      indicator.style.top = `${Math.random() * 80 + 10}%`;
+
+      videoContainer.appendChild(indicator);
+
+      setTimeout(() => {
+        indicator.remove();
+      }, 800);
+    }
+
+    // Handle video clicks with single and double-click detection
+    function handleVideoClick(e) {
+      // Ignore clicks on words, controls, or settings button
+      if (e.target.closest(".word, #controlsContainer, #settingsBtn")) return;
+
+      clickCount++;
+
+      if (clickCount === 1) {
+        clickTimer = setTimeout(() => {
+          // Single click: Play/pause in middle third or close panels
+          const rect = videoContainer.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const width = rect.width;
+          const third = width / 3;
+
+          if (x >= third && x <= 2 * third) {
+            // Middle third: play/pause
+            if (isPlaying) {
+              video.pause();
+            } else {
+              video.play();
+            }
+            updatePlayPauseIcon();
+          } else {
+            // Close settings or word card if open
+            if (settingsPanel.style.display === "block" && !settingsPanel.contains(e.target)) {
+              settingsPanel.style.display = "none";
+            }
+            if (wordInfoCard.style.display === "block" && !wordInfoCard.contains(e.target)) {
+              wordInfoCard.style.display = "none";
+            }
+          }
+          clickCount = 0;
+        }, doubleClickThreshold);
+      } else if (clickCount >= 2) {
+        clearTimeout(clickTimer);
+        clickCount = 0;
+
+        const rect = videoContainer.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const width = rect.width;
+        const third = width / 3;
+
+        if (x < third) {
+          // Left third: seek backward 10s
+          video.currentTime = Math.max(video.currentTime - 10, 0);
+          showSeekIndicator("backward");
+        } else if (x > 2 * third) {
+          // Right third: seek forward 10s
+          video.currentTime = Math.min(video.currentTime + 10, video.duration);
+          showSeekIndicator("forward");
+        }
+        // Middle third: no action for double-click to avoid conflict
+      }
+
+      resetMouseInactiveTimer();
+    }
+
+    // Pronounce the word
+    function pronounceWord() {
+      if (!currentWordData) return;
+
+      const utterance = new SpeechSynthesisUtterance(currentWordData.word);
+      utterance.lang = "en-US";
+      utterance.rate = 0.9;
+      speechSynthesis.speak(utterance);
+    }
+
+    // Save current word to localStorage
+    function saveCurrentWord() {
+      if (!currentWordData) return;
+
+      const savedWords = JSON.parse(localStorage.getItem("savedWords")) || [];
+
+      if (!savedWords.some((w) => w.word === currentWordData.word)) {
+        savedWords.push(currentWordData);
+        localStorage.setItem("savedWords", JSON.stringify(savedWords));
+        showNotification("کلمه با موفقیت ذخیره شد!", "success");
+      } else {
+        showNotification("این کلمه قبلاً ذخیره شده است", "info");
+      }
+    }
+
+    // Show notification
+    function showNotification(message, type) {
+      const notification = document.createElement("div");
+      notification.className = `notification ${type}`;
+      notification.textContent = message;
+      document.body.appendChild(notification);
+
+      setTimeout(() => {
+        notification.remove();
+      }, 2000);
+    }
+
+    // Clean word input
+    function cleanWord(word) {
+      return word?.toLowerCase().replace(/[^a-zA-Z']/g, "").trim() || "";
+    }
+
+    // Format definitions for display
+    function formatDefinitions(wordData) {
+      const simpleDef = wordData.translations?.fa?.[0] || "ترجمه یافت نشد";
+      simpleDefinition.textContent = simpleDef;
+
+      let faDefHtml = "";
+      if (wordData.translations?.fa) {
+        faDefHtml = wordData.translations.fa
+          .map((trans, i) => {
+            return `<div class="meaning">
+              <p class="definition">${i + 1}. ${trans}</p>
+            </div>`;
+          })
+          .join("");
+      } else {
+        faDefHtml = "<p>ترجمه فارسی یافت نشد</p>";
+      }
+      faDefTab.innerHTML = faDefHtml;
+
+      let enDefHtml = "";
+      if (wordData.meanings && wordData.meanings.length > 0) {
+        wordData.meanings.forEach((meaning) => {
+          enDefHtml += `<div class="meaning">
+            <div class="part-of-speech">${meaning.partOfSpeech}</div>
+            <p class="definition">${meaning.definition}</p>`;
+
+          if (meaning.usage) {
+            enDefHtml += `<div class="example">
+              <strong>مثال:</strong> ${meaning.usage}
+            </div>`;
+          }
+
+          enDefHtml += `</div>`;
+        });
+      } else {
+        enDefHtml = "<p>تعریف انگلیسی یافت نشد</p>";
+      }
+      enDefTab.innerHTML = enDefHtml;
+
+      let synonymsHtml = "";
+      const allSynonyms = [];
+      if (wordData.meanings) {
+        wordData.meanings.forEach((meaning) => {
+          if (meaning.synonyms && meaning.synonyms.length > 0) {
+            allSynonyms.push(...meaning.synonyms);
+          }
+        });
+      }
+
+      if (allSynonyms.length > 0) {
+        synonymsHtml = `<p>${[...new Set(allSynonyms)].join(", ")}</p>`;
+      } else {
+        synonymsHtml = "<p>هم معنی یافت نشد</p>";
+      }
+      synonymsTab.innerHTML = synonymsHtml;
+
+      let antonymsHtml = "";
+      const allAntonyms = [];
+      if (wordData.meanings) {
+        wordData.meanings.forEach((meaning) => {
+          if (meaning.antonyms && meaning.antonyms.length > 0) {
+            allAntonyms.push(...meaning.antonyms);
+          }
+        });
+      }
+
+      if (allAntonyms.length > 0) {
+        antonymsHtml = `<p>${[...new Set(allAntonyms)].join(", ")}</p>`;
+      } else {
+        antonymsHtml = "<p>مخالف یافت نشد</p>";
+      }
+      antonymsTab.innerHTML = antonymsHtml;
+
+      let examplesHtml = "";
+      const allExamples = [];
+      if (wordData.meanings) {
+        wordData.meanings.forEach((meaning) => {
+          if (meaning.examples && meaning.examples.length > 0) {
+            allExamples.push(...meaning.examples);
+          }
+        });
+      }
+
+      if (allExamples.length > 0) {
+        examplesHtml = allExamples.map((ex) => `<div class="example">${ex}</div>`).join("");
+      } else {
+        examplesHtml = "<p>مثال یافت نشد</p>";
+      }
+      examplesTab.innerHTML = examplesHtml;
+    }
+
+    // Get word definition and translation
+    async function getWordDefinition(word) {
+      const cleanedWord = cleanWord(word);
+      if (!cleanedWord) {
+        console.error("Invalid word input:", word);
+        return null;
+      }
+
+      // Check cache first
+      const cached = localStorage.getItem(`word_${cleanedWord}`);
+      if (cached) {
+        console.log(`Using cached data for word: ${cleanedWord}`);
+        return JSON.parse(cached);
+      }
+
+      try {
+        // Show loading spinner
+        loadingSpinner.style.display = "block";
+        simpleDefinition.style.display = "none";
+
+        // Fetch English definition from Free Dictionary API
+        const dictResponse = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${cleanedWord}`);
+        let dictData = null;
+        if (dictResponse.ok) {
+          dictData = await dictResponse.json();
+          dictData = dictData[0];
+        } else {
+          throw new Error(`Free Dictionary API error: ${dictResponse.status}`);
+        }
+
+        // Fetch Persian translation using MyMemory API
+        const transResponse = await fetch(
+          `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanedWord)}&langpair=en|fa`
+        );
+        let transData = null;
+        if (transResponse.ok) {
+          transData = await transResponse.json();
+        } else {
+          throw new Error(`MyMemory API error: ${transResponse.status}`);
+        }
+
+        const wordData = formatApiData(dictData, transData);
+
+        // Cache the response
+        localStorage.setItem(`word_${cleanedWord}`, JSON.stringify(wordData));
+        console.log(`Successfully fetched and cached data for word: ${cleanedWord}`);
+
+        return wordData;
+      } catch (error) {
+        console.error("Error fetching word data:", error);
+        return null;
+      } finally {
+        // Hide loading spinner
+        loadingSpinner.style.display = "none";
+        simpleDefinition.style.display = "block";
+      }
+    }
+
+    // Format API data for display
+    function formatApiData(dictData, transData) {
+      if (!dictData) return null;
+
+      // Extract Persian translations from MyMemory API
+      const persianTranslations = transData?.responseData?.translatedText
+        ? [transData.responseData.translatedText]
+        : ["ترجمه یافت نشد"];
+
+      return {
+        word: dictData.word,
+        pronunciation: dictData.phonetic || "",
+        translations: {
+          fa: persianTranslations,
+          en: [dictData.word],
+        },
+        meanings: dictData.meanings.map((meaning) => ({
+          partOfSpeech: meaning.partOfSpeech,
+          definition: meaning.definitions[0]?.definition || "No definition",
+          examples: meaning.definitions.filter((def) => def.example).map((def) => def.example),
+          synonyms: meaning.definitions[0]?.synonyms || [],
+          antonyms: meaning.definitions[0]?.antonyms || [],
+          usage: meaning.definitions[0]?.example || "",
+        })),
+      };
+    }
+
+    // Update subtitles based on current time
+    function updateSubtitles() {
+      const current = video.currentTime;
+      const active = subtitles.find((s) => current >= s.start && current <= s.end);
+
+      if (active) {
+        const wordsHTML = active.text
+          .split(" ")
+          .map((word) => {
+            const clean = cleanWord(word);
+            return `<span class="word" data-word="${clean}">${word}</span>`;
+          })
+          .join(" ");
+
+        const fullSubtitleHTML = `
+          <div style="display: ${showEnglish ? "block" : "none"}; font-size: ${enSize.value}rem; color: ${enColor.value}; opacity: ${opacity.value}">${wordsHTML}</div>
+          <div class="persian-subtitle" style="display: ${showPersian ? "block" : "none"}; font-size: ${faSize.value}rem; color: ${faColor.value}; opacity: ${opacity.value}">${active.textFa}</div>
+        `;
+
+        overlaySubtitle.innerHTML = fullSubtitleHTML;
+      } else {
+        overlaySubtitle.innerHTML = "";
+      }
+    }
+
+    // Setup all event listeners
+    function setupEventListeners() {
+      // Video events
+      video.addEventListener("loadedmetadata", () => {
+        durationDisplay.textContent = formatTime(video.duration);
+      });
+
+      video.addEventListener("timeupdate", updateProgress);
+      video.addEventListener("timeupdate", updateSubtitles);
+      video.addEventListener("play", () => {
+        isPlaying = true;
+        updatePlayPauseIcon();
+      });
+      video.addEventListener("pause", () => {
+        isPlaying = false;
+        updatePlayPauseIcon();
+      });
+      video.addEventListener("ended", () => {
+        isPlaying = false;
+        updatePlayPauseIcon();
+      });
+      video.addEventListener("volumechange", updateVolumeIcon);
+
+      // Fullscreen change event
+      document.addEventListener("fullscreenchange", () => {
+        isFullscreen = !!document.fullscreenElement;
+        videoContainer.classList.toggle("fullscreen", isFullscreen);
+      });
+
+      // Control buttons
+      playPauseBtn.addEventListener("click", () => {
+        if (isPlaying) {
+          video.pause();
+        } else {
+          video.play();
+        }
+      });
+
+      skipBackBtn.addEventListener("click", () => {
+        video.currentTime = Math.max(video.currentTime - 10, 0);
+        showSeekIndicator("backward");
+      });
+
+      skipForwardBtn.addEventListener("click", () => {
+        video.currentTime = Math.min(video.currentTime + 10, video.duration);
+        showSeekIndicator("forward");
+      });
+
+      volumeBtn.addEventListener("click", () => {
+        video.muted = !video.muted;
+        updateVolumeIcon();
+      });
+
+      volumeSlider.addEventListener("input", () => {
+        video.volume = volumeSlider.value;
+        video.muted = false;
+        updateVolumeIcon();
+      });
+
+      fullscreenBtn.addEventListener("click", toggleFullscreen);
+
+      // Progress bar
+      progressContainer.addEventListener("click", seekVideo);
+
+      // Mouse activity
+      videoContainer.addEventListener("mousemove", resetMouseInactiveTimer);
+      videoContainer.addEventListener("mousedown", resetMouseInactiveTimer);
+
+      // Click events
+      videoContainer.addEventListener("click", handleVideoClick);
+      videoContainer.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      // Toggle buttons
+      toggleEnBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showEnglish = !showEnglish;
+        updateSubtitleStyles();
+        updateToggleButtons();
+        saveSettings();
+      });
+
+      toggleFaBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showPersian = !showPersian;
+        updateSubtitleStyles();
+        updateToggleButtons();
+        saveSettings();
+      });
+
+      // Settings panel
+      settingsBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        settingsPanel.style.display = settingsPanel.style.display === "block" ? "none" : "block";
+        resetMouseInactiveTimer();
+      });
+
+      closeSettingsBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        settingsPanel.style.display = "none";
+      });
+
+      // Prevent clicks inside settings panel from closing it
+      settingsPanel.addEventListener("click", (e) => {
+        e.stopPropagation();
+      });
+
+      // Settings controls
+      enSize.addEventListener("input", () => {
+        updateSubtitleStyles();
+        saveSettings();
+      });
+
+      enColor.addEventListener("input", () => {
+        updateSubtitleStyles();
+        saveSettings();
+      });
+
+      faSize.addEventListener("input", () => {
+        updateSubtitleStyles();
+        saveSettings();
+      });
+
+      faColor.addEventListener("input", () => {
+        updateSubtitleStyles();
+        saveSettings();
+      });
+
+      opacity.addEventListener("input", () => {
+        updateSubtitleStyles();
+        saveSettings();
+      });
+
+      // Word info card
+      closeCardBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        wordInfoCard.style.display = "none";
+      });
+
+      // Prevent clicks inside word info card from closing it
+      wordInfoCard.addEventListener("click", (e) => {
+        e.stopPropagation();
+      });
+
+      saveWordBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        saveCurrentWord();
+      });
+
+      // Pronunciation buttons
+      pronunciationBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        pronounceWord();
+      });
+      pronunciationBtn2.addEventListener("click", (e) => {
+        e.stopPropagation();
+        pronounceWord();
+      });
+
+      // More info button
+      moreInfoBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        detailedInfo.style.display = "block";
+        moreInfoBtn.style.display = "none";
+      });
+
+      // Tab switching
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", (e) => {
+          e.stopPropagation();
+          tabs.forEach((t) => t.classList.remove("active"));
+          tab.classList.add("active");
+
+          document.querySelectorAll(".tab-content").forEach((content) => {
+            content.classList.remove("active");
+          });
+
+          const tabId = tab.getAttribute("data-tab");
+          document.getElementById(tabId).classList.add("active");
+        });
+      });
+
+      // Click on words in subtitles
+      videoContainer.addEventListener("click", async (e) => {
+        const clicked = e.target.closest(".word");
+        if (clicked) {
+          e.stopPropagation();
+          const word = clicked.getAttribute("data-word");
+          if (!word) {
+            showNotification("کلمه نامعتبر است", "error");
+            return;
+          }
+
+          wordInfoCard.style.display = "block";
+          wordText.textContent = word;
+          pronunciationText.textContent = "در حال دریافت اطلاعات...";
+          simpleDefinition.textContent = "";
+          loadingSpinner.style.display = "block";
+          detailedInfo.style.display = "none";
+          moreInfoBtn.style.display = "block";
+
+          resetMouseInactiveTimer();
+
+          try {
+            const wordData = await getWordDefinition(word);
+            currentWordData = wordData;
+
+            if (!wordData) {
+              throw new Error("No data found for word");
+            }
+
+            wordText.textContent = wordData.word;
+
+            if (wordData.pronunciation) {
+              pronunciationText.textContent = `تلفظ: ${wordData.pronunciation}`;
+            } else {
+              pronunciationText.textContent = "تلفظ یافت نشد";
+            }
+
+            formatDefinitions(wordData);
+          } catch (err) {
+            console.error("Error processing word:", word, err);
+            simpleDefinition.textContent = "تعریفی برای این کلمه پیدا نشد.";
+            pronunciationText.textContent = "";
+            showNotification("خطا در دریافت اطلاعات. لطفاً دوباره تلاش کنید.", "error");
+          }
+        }
+      });
+    }
+
+    // Initialize the player when DOM is loaded
+    document.addEventListener("DOMContentLoaded", initPlayer);
+  </script>
+</body>
+</html> ا
